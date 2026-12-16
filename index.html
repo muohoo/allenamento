@@ -174,10 +174,17 @@ body.live-on{overflow:hidden}
   <p>In ogni scheda c'è una casella per serie. Finita la serie, scrivi quante ripetizioni hai fatto. Esempio: "4×10-15" vuol dire 4 serie da 10-15 ripetizioni. Se fai 13, 12, 11 e 10, scrivi quei numeri nelle quattro caselle. Nella casella "peso" metti i kg del manubrio o della zavorra, e lasciala vuota a corpo libero. La pagina salva tutto su questo dispositivo e alla settimana dopo ti mostra cosa hai fatto. Se preferisci la carta, stampa la scheda: la griglia ha una riga per ogni settimana del blocco.</p>
   <div class="box noprint">
     <b>Copia dei dati</b>
-    <p class="mut">I dati restano solo nel browser di questo dispositivo. Ogni tanto salva una copia, e caricala se cambi telefono o browser.</p>
+    <p class="mut">I dati restano nel browser di questo dispositivo e, se lo colleghi, nel tuo repository privato. Ogni tanto salva comunque una copia.</p>
     <button class="btn" id="esporta">Salva una copia</button>
     <label class="btn">Carica una copia<input type="file" id="importa" accept=".json" hidden></label>
     <div class="mut" id="statoDati"></div>
+  </div>
+  <div class="box noprint">
+    <b>Sincronizzazione</b>
+    <p class="mut">Con la chiave di GitHub i dati si salvano anche nel tuo repository privato, e ogni dispositivo con la stessa chiave vede lo stesso storico. La chiave resta solo su questo dispositivo.</p>
+    <div id="syncNo"><input id="syncChiave" type="password" placeholder="Incolla la chiave (github_pat_...)" autocomplete="off" style="width:100%;padding:10px;border:1px solid var(--bordo,#ccc);border-radius:10px;font-size:16px"><button class="btn" id="syncCollega">Collega</button></div>
+    <div id="syncSi" hidden><button class="btn" id="syncOra">Sincronizza ora</button><button class="btn" id="syncScollega">Scollega questo dispositivo</button></div>
+    <div class="mut" id="statoSync"></div>
   </div>
   <p class="mut">Immagini: free-exercise-db, pubblico dominio. Il video apre una ricerca su YouTube col nome dell'esercizio.</p>
 </section>
@@ -268,7 +275,7 @@ const IMG={"Band_Pull_Apart": ["data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAASABIA
 const LS='workout_v1';
 let D={};try{D=JSON.parse(localStorage.getItem(LS)||'{}')}catch(e){D={}}
 D.log=D.log||{};D.test=D.test||{};
-function salva(){try{localStorage.setItem(LS,JSON.stringify(D))}catch(e){}}
+function salva(){try{localStorage.setItem(LS,JSON.stringify(D))}catch(e){}if(typeof syncPresto==='function')syncPresto()}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
@@ -386,6 +393,51 @@ $('#importa').onchange=e=>{
   rd.onload=()=>{try{const n=JSON.parse(rd.result);if(!n.log)throw 0;D=n;D.test=D.test||{};salva();location.reload()}catch(x){$('#statoDati').textContent='Il file non è una copia valida.'}};
   rd.readAsText(f);
 };
+
+// sincronizzazione con il repository privato
+const SY='workout_sync',REPO='https://api.github.com/repos/muohoo/allenamento-dati/contents/dati.json';
+let S={};try{S=JSON.parse(localStorage.getItem(SY)||'{}')}catch(e){S={}}
+const salvaS=()=>localStorage.setItem(SY,JSON.stringify(S));
+const daSync=()=>{const o={};for(const k in D)if(k!=='live'&&k!=='tab')o[k]=D[k];return JSON.stringify(o)};
+const b64=s=>btoa(unescape(encodeURIComponent(s))),deb64=s=>decodeURIComponent(escape(atob(s.replace(/\n/g,''))));
+const ora=t=>new Date(t).toLocaleString('it-IT',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+function statoSync(t){$('#syncNo').hidden=!!S.token;$('#syncSi').hidden=!S.token;$('#statoSync').textContent=t||(S.token?(S.agg?'Ultima sincronizzazione: '+ora(S.agg):'Collegato.'):'Non collegato.')}
+async function api(metodo,corpo){
+  const r=await fetch(REPO,{method:metodo,cache:'no-store',headers:{Authorization:'Bearer '+S.token,Accept:'application/vnd.github+json'},body:corpo?JSON.stringify(corpo):undefined});
+  if(r.status===404&&metodo==='GET')return null;
+  if(r.status===401||r.status===403)throw new Error('chiave');
+  if(!r.ok)throw new Error('http '+r.status);
+  return r.json();
+}
+let syncT=0,syncInCorso=false;
+function syncPresto(){if(!S.token)return;clearTimeout(syncT);syncT=setTimeout(()=>sincronizza(false),3000)}
+async function sincronizza(prima){
+  if(!S.token||syncInCorso)return;syncInCorso=true;
+  try{
+    const f=await api('GET');let remoto=null;
+    if(f){remoto=JSON.parse(deb64(f.content));S.sha=f.sha}else S.sha=undefined;
+    const loc=daSync();
+    if(remoto&&!S.agg&&!confirm('Su GitHub ci sono già dei dati, salvati il '+ora(remoto.agg)+'.\n\nOK: usa i dati di GitHub su questo dispositivo.\nAnnulla: tieni i dati di questo dispositivo e scrivili su GitHub.')){remoto.agg=0;S.ultimo=null}
+    if(remoto&&remoto.agg>(S.agg||0)){
+      // dati più nuovi su GitHub: li prendo, salvo la seduta in corso
+      if(typeof L!=='undefined'&&L){statoSync('Dati nuovi su GitHub: li prendo a seduta chiusa.');return}
+      const live=D.live,tab=D.tab;D=remoto.dati;D.log=D.log||{};D.test=D.test||{};if(live)D.live=live;if(tab)D.tab=tab;
+      S.agg=remoto.agg;S.ultimo=daSync();salvaS();localStorage.setItem(LS,JSON.stringify(D));location.reload();return;
+    }
+    if(loc!==S.ultimo||!remoto){
+      const agg=Date.now();
+      const r=await api('PUT',{message:'dati '+new Date(agg).toISOString(),content:b64(JSON.stringify({agg,dati:JSON.parse(loc)})),sha:S.sha});
+      S.sha=r.content.sha;S.agg=agg;S.ultimo=loc;salvaS();
+    }
+    statoSync();
+  }catch(e){statoSync(e.message==='chiave'?'La chiave non funziona: controlla che abbia accesso al repository allenamento-dati in lettura e scrittura.':'Sincronizzazione non riuscita ('+e.message+'). Riprovo alla prossima modifica.')}
+  finally{syncInCorso=false}
+}
+$('#syncCollega').onclick=()=>{const t=$('#syncChiave').value.trim();if(!t)return;S={token:t};salvaS();$('#syncChiave').value='';statoSync('Collego...');sincronizza(true)};
+$('#syncOra').onclick=()=>{statoSync('Sincronizzo...');sincronizza(false)};
+$('#syncScollega').onclick=()=>{if(confirm('Scollego questo dispositivo? I dati restano qui e su GitHub.')){S={};salvaS();statoSync()}};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sincronizza(false)});
+statoSync();sincronizza(true);
 
 
 // ===== seduta guidata =====
