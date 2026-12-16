@@ -40,6 +40,8 @@ h3{font-size:17px;margin:18px 0 6px}
 .reg label{font-size:12px;color:var(--mut);display:flex;flex-direction:column;align-items:center}
 .reg input{width:54px;font-size:16px;padding:5px;border:1px solid var(--bd);border-radius:8px;text-align:center}
 .reg input.kg{width:62px}
+.guidareg{font-size:13px;color:var(--mut);margin-top:10px}
+.reg{margin-top:4px!important}
 .prima{font-size:13px;color:var(--ok);margin-top:4px}
 .btn{display:inline-block;border:1px solid var(--acc);background:#fff;color:var(--acc);border-radius:10px;padding:8px 12px;font-size:15px;margin:4px 6px 4px 0}
 .btn.pieno{background:var(--acc);color:#fff}
@@ -127,7 +129,7 @@ ul{padding-left:20px}li{margin:3px 0}
   <p>Li usi solo per scaldare le spalle (aperture con l'elastico). Come carico principale i manubri e il corpo libero bastano, se segui i gradini qui sopra.</p>
 
   <h3>Il registro</h3>
-  <p>In ogni scheda scrivi le ripetizioni di ogni serie e i chili. La pagina li salva su questo dispositivo e alla settimana dopo ti mostra cosa hai fatto. Se preferisci la carta, stampa la scheda: la griglia ha 4 colonne, una per settimana del blocco.</p>
+  <p>In ogni scheda c'è una casella per serie. Finita la serie, scrivi quante ripetizioni hai fatto. Esempio: "4×10-15" vuol dire 4 serie da 10-15 ripetizioni. Se fai 13, 12, 11 e 10, scrivi quei numeri nelle quattro caselle. Nella casella "peso" metti i kg del manubrio o della zavorra, e lasciala vuota a corpo libero. La pagina salva tutto su questo dispositivo e alla settimana dopo ti mostra cosa hai fatto. Se preferisci la carta, stampa la scheda: la griglia ha una riga per ogni settimana del blocco.</p>
   <div class="box noprint">
     <b>Copia dei dati</b>
     <p class="mut">I dati restano solo nel browser di questo dispositivo. Ogni tanto salva una copia, e caricala se cambi telefono o browser.</p>
@@ -268,15 +270,16 @@ function disegnaGiorni(){
       const prec=riassunto(D.log[chiave(w-1,g.n,e.id)]);
       const unita=e.tipo==='sec'?'s':'rip';
       let caselle='';
-      for(let i=0;i<n;i++)caselle+=`<label>${i+1}ª<input inputmode="numeric" data-k="${k}" data-i="${i}" value="${esc(r.r[i]||'')}" placeholder="${unita}"></label>`;
-      caselle+=(e.tipo==='sec'||e.tag==='riscaldamento')?'':`<label>kg<input class="kg" inputmode="decimal" data-k="${k}" data-i="kg" value="${esc(r.kg||'')}" placeholder="kg"></label>`;
+      for(let i=0;i<n;i++)caselle+=`<label>serie ${i+1}<input inputmode="numeric" data-k="${k}" data-i="${i}" value="${esc(r.r[i]||'')}" placeholder="${unita}"></label>`;
+      caselle+=(e.tipo==='sec'||e.tag==='riscaldamento')?'':`<label>peso<input class="kg" inputmode="decimal" data-k="${k}" data-i="kg" value="${esc(r.kg||'')}" placeholder="kg"></label>`;
+      const guida=e.tipo==='sec'?'Scrivi i secondi che hai tenuto in ogni serie':'Scrivi quante ripetizioni hai fatto in ogni serie'+((e.tag==='riscaldamento')?'':' e i kg usati (vuoto se a corpo libero)');
       return `<div class="es">${immagine(e,'anim')}<div class="corpo">
         <h4>${esc(e.nome)}${e.tag?`<span class="tag">${e.tag}</span>`:''}</h4>
         <div class="mut">${esc(e.muscoli)}</div>
         <div class="presc">${esc(e.p[b])}${scarico(w)&&e.tag!=='riscaldamento'?' · una serie in meno':''}</div>
         ${e.note?`<div class="note">${esc(e.note)}</div>`:''}
         <a class="video" href="${e.video}" target="_blank" rel="noopener">▶ Video dell'esecuzione</a>
-        <div class="reg">${caselle}</div>
+        <div class="guidareg">${guida}</div><div class="reg">${caselle}</div>
         ${prec?`<div class="prima">Settimana scorsa: ${esc(prec)}</div>`:''}
       </div></div>`}).join('');
     return `<section id="s-g${g.n}">${testa}${corpo}</section>`;
