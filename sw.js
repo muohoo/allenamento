@@ -1,0 +1,16 @@
+// Generato da genera_sito.py: non modificare a mano.
+const CACHE = 'allenamento-279ad583f62e';
+const FILE = ["./", "index.html", "manifest.webmanifest", "icona-180.png", "icona-512.png"];
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILE)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== CACHE).map(n => caches.delete(n))))
+    .then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET') return;
+  e.respondWith(fetch(e.request).then(r => {
+    const copia = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copia)); return r;
+  }).catch(() => caches.match(e.request, {ignoreSearch: true})));
+});
