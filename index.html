@@ -78,6 +78,8 @@ ul{padding-left:20px}li{margin:3px 0}
 #live.on{display:flex}
 body.live-on{overflow:hidden}
 .lv-top{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--bd);font-size:14px;color:var(--mut)}
+.lv-top .giallo{color:#b26a00;font-weight:600}.lv-top .rosso{color:#c62828;font-weight:600}
+.lv-esito{font-size:17px;font-weight:600;margin:6px 0 12px}.lv-esito.ok{color:#1b7f3b}.lv-esito.su{color:#c62828}.lv-esito.giu{color:#b26a00}
 .lv-top button{border:none;background:none;color:var(--acc);font-size:15px;padding:4px}
 .lv-bar{height:5px;background:#e8edf3}.lv-bar div{height:100%;background:var(--acc);transition:width .3s}
 .lv-corpo{flex:1;padding:10px 16px 16px;max-width:560px;width:100%;margin:0 auto}
@@ -172,7 +174,7 @@ body.live-on{overflow:hidden}
   <p>Li usi solo per scaldare le spalle (aperture con l'elastico). Come carico principale i manubri e il corpo libero bastano, se segui i gradini qui sopra.</p>
 
   <h3>Il registro</h3>
-  <p><b>Seduta guidata:</b> in ogni giorno premi "Inizia la seduta guidata". La pagina ti mostra un esercizio e una serie alla volta. Segni le ripetizioni con − e +, premi "Serie fatta" e parte il timer della pausa. A fine pausa senti un suono e passi alla serie dopo. Tieni il volume acceso. Se esci, la seduta riprende dal punto in cui eri. Dopo l'ultima serie di ogni esercizio la pagina ti dà un consiglio per la volta dopo: salire, restare o scendere.</p>
+  <p><b>Seduta guidata:</b> in ogni giorno premi "Inizia la seduta guidata". La pagina ti mostra un esercizio e una serie alla volta. Segni le ripetizioni con − e +, premi "Serie fatta" e parte il timer della pausa. A fine pausa senti un suono e passi alla serie dopo. Tieni il volume acceso. Se esci, la seduta riprende dal punto in cui eri. In alto vedi il tempo trascorso e l'obiettivo del giorno: diventa arancione negli ultimi 5 minuti e rosso se sfori. Dopo l'ultima serie di ogni esercizio la pagina ti dà un consiglio per la volta dopo: salire, restare o scendere.</p>
   <p>In ogni scheda c'è una casella per serie. Finita la serie, scrivi quante ripetizioni hai fatto. Esempio: "4×10-15" vuol dire 4 serie da 10-15 ripetizioni. Se fai 13, 12, 11 e 10, scrivi quei numeri nelle quattro caselle. Nella casella "peso" metti i kg del manubrio o della zavorra. Negli esercizi a corpo libero la casella compare solo nelle settimane con un carico. La pagina salva tutto su questo dispositivo e alla settimana dopo ti mostra cosa hai fatto. Se preferisci la carta, stampa la scheda: la griglia ha una riga per ogni settimana del blocco.</p>
   <div class="box noprint">
     <b>Copia dei dati</b>
@@ -522,8 +524,8 @@ function iniziaSeduta(n){
   if(!L||L.g!==n)L={g:n,w:SETT,passi:passi(GIORNI.find(x=>x.n===n),SETT),pos:0,fase:'serie',inizio:Date.now(),fineP:0,prima:foto(n,SETT)};
   salvaLive();tieniAcceso();apriLive();
 }
-function apriLive(){document.body.classList.add('live-on');$live.classList.add('on');disegnaLive()}
-function chiudiLive(){clearInterval(tick);tick=null;clearInterval(crono);crono=null;$live.classList.remove('on');document.body.classList.remove('live-on');
+function apriLive(){document.body.classList.add('live-on');$live.classList.add('on');disegnaLive();clearInterval(ore);ore=setInterval(orologio,1000)}
+function chiudiLive(){clearInterval(ore);ore=null;clearInterval(tick);tick=null;clearInterval(crono);crono=null;$live.classList.remove('on');document.body.classList.remove('live-on');
   try{wake&&wake.release()}catch(e){};wake=null;disegnaGiorni()}
 function esciLive(){chiudiLive()}
 function foto(n,w){const o={};GIORNI.find(x=>x.n===n).es.forEach(e=>{const k=chiave(w,n,e.id);o[k]=D.log[k]?JSON.parse(JSON.stringify(D.log[k])):null});return o}
@@ -547,11 +549,22 @@ function abbandona(){
   $('#dlgTieni').onclick=()=>{via();L.fineT=Date.now();chiudiSeduta()};
   $('#dlgCancella').onclick=()=>{via();ripristina(L.prima,null);L=null;delete D.live;salva();chiudiLive()};
 }
+// tempo: obiettivo del giorno = il numero più alto di g.durata ("40 min", "40-45 min")
+function obiettivo(n){const g=GIORNI.find(x=>x.n===n),m=(g.durata||'40').match(/\d+/g);return Math.max(...m.map(Number))}
+function trascorso(){return ((L.fineT||Date.now())-L.inizio)/1000}
+function testoOra(){const t=trascorso(),o=obiettivo(L.g)*60;return {txt:'Giorno '+L.g+' · '+mmss(t)+' / '+mmss(o),cl:t>o?'rosso':t>o-300?'giallo':''}}
+function esitoTempo(sec,n){
+  const o=obiettivo(n)*60,d=sec-o,min=x=>Math.round(Math.abs(x)/60);
+  if(d>0)return {cl:'su',txt:`Sforato di ${mmss(d)} (obiettivo ${obiettivo(n)} min)`};
+  if(d>=-300)return {cl:'ok',txt:`Nei tempi: obiettivo ${obiettivo(n)} min`};
+  return {cl:'giu',txt:`${min(d)} minuti meno del previsto (obiettivo ${obiettivo(n)} min)`};
+}
+let ore=null;
 function barra(){
   const g=GIORNI.find(x=>x.n===L.g),pct=Math.round(100*L.pos/L.passi.length);
-  return `<div class="lv-top"><button onclick="esciLive()">‹ Scheda</button><span id="lvOra">Giorno ${g.n} · ${mmss((Date.now()-L.inizio)/1000)}</span><button onclick="abbandona()">Chiudi</button></div><div class="lv-bar"><div style="width:${pct}%"></div></div>`;
+  return `<div class="lv-top"><button onclick="esciLive()">‹ Scheda</button><span id="lvOra" class="${testoOra().cl}">${testoOra().txt}</span><button onclick="abbandona()">Chiudi</button></div><div class="lv-bar"><div style="width:${pct}%"></div></div>`;
 }
-function orologio(){const t=$('#lvOra');if(t&&L)t.textContent='Giorno '+L.g+' · '+mmss((Date.now()-L.inizio)/1000)}
+function orologio(){const t=$('#lvOra');if(t&&L){const o=testoOra();t.textContent=o.txt;t.className=o.cl}}
 function imgLive(e){return e.img&&IMG[e.img]?`<div class="lv-img"><img src="${IMG[e.img][0]}" alt=""><img class="b" src="${IMG[e.img][1]}" alt=""></div>`:''}
 function disegnaLive(){
   if(!L)return;
@@ -629,6 +642,7 @@ function disegnaFine(){
     return `<tr><td>${esc(e.nome)}</td><td>${r?esc(riassunto(r)):'—'}</td><td class="mut">${p?esc(riassunto(p)):''}</td></tr>`}).join('');
   $live.innerHTML=barra()+`<div class="lv-corpo lv-fine"><div class="lv-nome">Seduta finita</div>
     <div class="lv-serie">Giorno ${g.n} · ${g.titolo} · settimana ${L.w} · durata ${mmss(dur)}</div>
+    <div class="lv-esito ${esitoTempo(dur,L.g).cl}">${esitoTempo(dur,L.g).txt}</div>
     <table><tr><th>Esercizio</th><th>Oggi</th><th>Sett. scorsa</th></tr>${righe}</table>
     ${g.es.map(e=>{const c=consiglio(e,L.w,D.log[chiave(L.w,L.g,e.id)]);return c?`<div class="consiglio"><b>${esc(e.nome)}</b><br>${esc(c)}</div>`:''}).join('')}
     <button class="lv-go verde" onclick="chiudiSeduta()">Chiudi e salva</button></div>`;
@@ -639,12 +653,12 @@ function chiudiSeduta(){
 }
 function disegnaStorico(){
   const el=$('#listaStorico');if(!el)return;
-  const s=(D.sedute||[]).slice().sort((a,b)=>(b.id||0)-(a.id||0));
+  const s=(D.sedute||[]).slice().sort((a,b)=>String(b.data).localeCompare(String(a.data)));
   let h='';
   if(L){const g=GIORNI.find(x=>x.n===L.g);h+=`<div class="box avviso"><b>Seduta in corso</b> · giorno ${g.n} ${esc(g.titolo)} · settimana ${L.w}<br><button class="btn" onclick="apriLive()">Riprendi</button><button class="btn" onclick="abbandona();apriLive()">Chiudi o cancella</button></div>`}
   if(!s.length&&!L)h+='<p class="mut">Ancora nessuna seduta salvata.</p>';
   h+=s.map(x=>{const g=GIORNI.find(y=>y.n===x.g),d=new Date(x.data);
-    return `<div class="box"><b>${d.toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'})} · ${d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}</b><br>Giorno ${x.g} · ${esc(g?g.titolo:'')} · settimana ${x.w} · ${mmss(x.durata)}<br><button class="btn" onclick="cancellaSeduta(${x.id||0},'${x.data}')">Cancella</button></div>`}).join('');
+    return `<div class="box"><b>${d.toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'})} · ${d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}</b><br>Giorno ${x.g} · ${esc(g?g.titolo:'')} · settimana ${x.w} · ${mmss(x.durata)}<br><span class="lv-esito ${esitoTempo(x.durata,x.g).cl}" style="font-size:14px">${esitoTempo(x.durata,x.g).txt}</span><br><button class="btn" onclick="cancellaSeduta(${x.id||0},'${x.data}')">Cancella</button></div>`}).join('');
   el.innerHTML=h;
 }
 function cancellaSeduta(id,data){
