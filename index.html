@@ -36,6 +36,8 @@ h3{font-size:17px;margin:18px 0 6px}
 .presc{font-size:18px;font-weight:600;margin:6px 0 2px;color:var(--acc)}
 .note{font-size:14px;color:var(--mut);margin:4px 0}
 .video{font-size:14px}
+.consiglio{margin-top:8px;font-size:14px;color:#0b5394;background:#e8f0fe;border-radius:8px;padding:0 10px}
+.consiglio:not(:empty){padding:8px 10px}
 .reg{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
 .reg label{font-size:12px;color:var(--mut);display:flex;flex-direction:column;align-items:center}
 .reg input{width:54px;font-size:16px;padding:5px;border:1px solid var(--bd);border-radius:8px;text-align:center}
@@ -170,7 +172,7 @@ body.live-on{overflow:hidden}
   <p>Li usi solo per scaldare le spalle (aperture con l'elastico). Come carico principale i manubri e il corpo libero bastano, se segui i gradini qui sopra.</p>
 
   <h3>Il registro</h3>
-  <p><b>Seduta guidata:</b> in ogni giorno premi "Inizia la seduta guidata". La pagina ti mostra un esercizio e una serie alla volta. Segni le ripetizioni con − e +, premi "Serie fatta" e parte il timer della pausa. A fine pausa senti un suono e passi alla serie dopo. Tieni il volume acceso. Se esci, la seduta riprende dal punto in cui eri.</p>
+  <p><b>Seduta guidata:</b> in ogni giorno premi "Inizia la seduta guidata". La pagina ti mostra un esercizio e una serie alla volta. Segni le ripetizioni con − e +, premi "Serie fatta" e parte il timer della pausa. A fine pausa senti un suono e passi alla serie dopo. Tieni il volume acceso. Se esci, la seduta riprende dal punto in cui eri. Dopo l'ultima serie di ogni esercizio la pagina ti dà un consiglio per la volta dopo: salire, restare o scendere.</p>
   <p>In ogni scheda c'è una casella per serie. Finita la serie, scrivi quante ripetizioni hai fatto. Esempio: "4×10-15" vuol dire 4 serie da 10-15 ripetizioni. Se fai 13, 12, 11 e 10, scrivi quei numeri nelle quattro caselle. Nella casella "peso" metti i kg del manubrio o della zavorra. Negli esercizi a corpo libero la casella compare solo nelle settimane con un carico. La pagina salva tutto su questo dispositivo e alla settimana dopo ti mostra cosa hai fatto. Se preferisci la carta, stampa la scheda: la griglia ha una riga per ogni settimana del blocco.</p>
   <div class="box noprint">
     <b>Copia dei dati</b>
@@ -323,6 +325,26 @@ function immagine(e,cls){
 }
 function chiave(w,g,e){return `w${w}g${g}${e}`}
 function haKg(e,w){return !!(e.kg&&e.kg[blocco(w)])}
+// consiglio per la volta dopo, dalle serie registrate e dal range della settimana
+function rangeDi(e,w){const m=e.p[blocco(w)].match(/(\d+)×(\d+)(?:-(\d+))?/);return m?[+m[2],+(m[3]||m[2])]:null}
+function consiglio(e,w,r){
+  if(e.tag==='riscaldamento'||!r)return '';
+  const rg=rangeDi(e,w);if(!rg)return '';
+  const n=nSerie(e,w),v=Array.from({length:n},(_,i)=>parseFloat(String(r.r[i]||'').replace(',','.')));
+  if(v.some(isNaN))return '';
+  const [mi,ma]=rg,sec=e.tipo==='sec',kg=parseFloat(String(r.kg||'').replace(',','.'));
+  if(v.every(x=>x>=ma)){
+    if(sec)return 'Tutte le serie al massimo: la prossima volta tieni 5-10 secondi in più.';
+    if(haKg(e,w))return kg>=9?'Tutte le serie al massimo e sei già a 9 kg: la prossima volta rallenta la discesa (3-4 s) o aggiungi una pausa di 2 s.':'Tutte le serie al massimo: la prossima volta sali di peso (+1-2 kg) e riparti dal basso del range.';
+    return 'Tutte le serie al massimo: la prossima volta rendilo più difficile (discesa in 3 s, pausa di 2 s o variante più dura).';
+  }
+  if(v.some(x=>x<mi)){
+    const u=sec?'secondi':'ripetizioni';
+    if(haKg(e,w)&&kg)return `Sotto il minimo di ${mi} ${u}: la prossima volta scendi di peso.`;
+    return `Sotto il minimo di ${mi} ${u}: la prossima volta riprova. Se in due settimane non ci arrivi, usa una variante più facile.`;
+  }
+  return sec?`Nel range ${mi}-${ma} s: la prossima volta tieni qualche secondo in più.`:`Nel range ${mi}-${ma}: la prossima volta prova a fare una ripetizione in più.`;
+}
 function nSerie(e,w){let n=e.serie[blocco(w)];return scarico(w)&&e.tag!=='riscaldamento'?Math.max(1,n-1):n}
 function riassunto(r){if(!r)return '';const s=(r.r||[]).filter(x=>x!=='');if(!s.length)return '';return s.join(' · ')+(r.kg?` con ${r.kg} kg`:'')}
 
@@ -349,6 +371,7 @@ function disegnaGiorni(){
         <a class="video" href="${e.video}" target="_blank" rel="noopener">▶ Video dell'esecuzione</a>
         <div class="guidareg">${guida}</div><div class="reg">${caselle}</div>
         ${prec?`<div class="prima">Settimana scorsa: ${esc(prec)}</div>`:''}
+        <div class="consiglio noprint" data-cons="${k}">${esc(consiglio(e,w,D.log[k]))}</div>
       </div></div>`}).join('');
     return `<section id="s-g${g.n}">${testa}${corpo}</section>`;
   }).join('');
@@ -359,6 +382,8 @@ document.addEventListener('input',e=>{
   const r=D.log[t.dataset.k]=D.log[t.dataset.k]||{r:[]};
   if(t.dataset.i==='kg')r.kg=t.value;else r.r[+t.dataset.i]=t.value;
   salva();
+  const m=t.dataset.k.match(/^w(\d+)g(\d+)(.+)$/),c=document.querySelector(`[data-cons="${t.dataset.k}"]`);
+  if(m&&c){const e=GIORNI.find(x=>x.n===+m[2]).es.find(x=>x.id===m[3]);if(e)c.textContent=consiglio(e,+m[1],r)}
 });
 
 // test
@@ -569,12 +594,19 @@ function serieFatta(){
   else L.fase='serie';
   salvaLive();disegnaLive();
 }
+function consiglioFatto(){
+  // consiglio solo se il passo appena chiuso era l'ultima serie del suo esercizio
+  const pr=L.passi[L.pos-1];if(!pr||L.passi.slice(L.pos).some(x=>x.ex===pr.ex))return '';
+  const e=trovaEs(pr.ex),c=consiglio(e,L.w,D.log[chiave(L.w,L.g,e.id)]);
+  return c?`<div class="consiglio"><b>${esc(e.nome)}</b><br>${esc(c)}</div>`:'';
+}
 function disegnaPausa(){
   const st=L.passi[L.pos],e=trovaEs(st.ex),n=nSerie(e,L.w);
   $live.innerHTML=barra()+`<div class="lv-corpo lv-pausa"><div class="lv-serie">Pausa</div>
     <div class="tempo" id="lvTempo">${mmss((L.fineP-Date.now())/1000)}</div>
     <div class="riga"><button onclick="lvPausa(-15)">−15 s</button><button onclick="lvPausa(15)">+15 s</button></div>
     <button class="lv-go" onclick="fineP()">Riparti ora</button>
+    ${consiglioFatto()}
     <div class="lv-prox"><div class="lv-serie">Prossima: serie ${st.i+1} di ${n}</div><div class="lv-nome">${esc(e.nome)}</div>${imgLive(e)}</div></div>`;
   $live.scrollTop=0;
   tick=setInterval(()=>{
@@ -598,6 +630,7 @@ function disegnaFine(){
   $live.innerHTML=barra()+`<div class="lv-corpo lv-fine"><div class="lv-nome">Seduta finita</div>
     <div class="lv-serie">Giorno ${g.n} · ${g.titolo} · settimana ${L.w} · durata ${mmss(dur)}</div>
     <table><tr><th>Esercizio</th><th>Oggi</th><th>Sett. scorsa</th></tr>${righe}</table>
+    ${g.es.map(e=>{const c=consiglio(e,L.w,D.log[chiave(L.w,L.g,e.id)]);return c?`<div class="consiglio"><b>${esc(e.nome)}</b><br>${esc(c)}</div>`:''}).join('')}
     <button class="lv-go verde" onclick="chiudiSeduta()">Chiudi e salva</button></div>`;
 }
 function chiudiSeduta(){
