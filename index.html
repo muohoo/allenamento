@@ -182,7 +182,16 @@ body.live-on{overflow:hidden}
   <div class="box noprint">
     <b>Sincronizzazione</b>
     <p class="mut">Con la chiave di GitHub i dati si salvano anche nel tuo repository privato, e ogni dispositivo con la stessa chiave vede lo stesso storico. La chiave resta solo su questo dispositivo.</p>
-    <div id="syncNo"><input id="syncChiave" type="password" placeholder="Incolla la chiave (github_pat_...)" autocomplete="off" style="width:100%;padding:10px;border:1px solid var(--bordo,#ccc);border-radius:10px;font-size:16px"><button class="btn" id="syncCollega">Collega</button></div>
+    <div id="syncNo">
+    <details><summary>Come creo la chiave</summary><ol class="mut">
+      <li>Apri <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">la pagina delle chiavi di GitHub</a> ed entra col tuo account.</li>
+      <li>Nome: "allenamento". Scadenza: la più lunga che la pagina offre.</li>
+      <li>Accesso ai repository: "Only select repositories", poi scegli allenamento-dati.</li>
+      <li>Permessi del repository: "Contents" su "Read and write".</li>
+      <li>Premi "Generate token" e copia la chiave: comincia con github_pat_. Salvala nell'app Password, così la ritrovi sugli altri dispositivi.</li>
+      <li>Incollala qui sotto e premi "Collega".</li>
+    </ol></details>
+    <input id="syncChiave" type="password" placeholder="Incolla la chiave (github_pat_...)" autocomplete="off" style="width:100%;padding:10px;border:1px solid var(--bordo,#ccc);border-radius:10px;font-size:16px"><button class="btn" id="syncCollega">Collega</button></div>
     <div id="syncSi" hidden><button class="btn" id="syncOra">Sincronizza ora</button><button class="btn" id="syncScollega">Scollega questo dispositivo</button></div>
     <div class="mut" id="statoSync"></div>
   </div>
