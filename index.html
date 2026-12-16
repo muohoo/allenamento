@@ -107,6 +107,10 @@ body.live-on{overflow:hidden}
 .lv-prox .lv-img{height:150px}
 .lv-crono{text-align:center;font-size:64px;font-weight:700;font-variant-numeric:tabular-nums;margin:10px 0}
 .lv-fine table{margin-top:10px}
+.lv-dialogo{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:flex;align-items:flex-end;justify-content:center}
+.lv-dlg{background:#fff;width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+.lv-go.rosso{background:#c62828}
+.lv-go.chiaro{background:#fff;color:var(--acc);border:1px solid var(--acc)}
 .btn-live{display:block;width:100%;padding:14px;border:none;border-radius:12px;background:var(--acc);color:#fff;font-size:18px;font-weight:700;margin:10px 0}
 </style>
 <link rel="manifest" href="manifest.webmanifest">
@@ -179,6 +183,12 @@ body.live-on{overflow:hidden}
 </section>
 
 <div id="giorni"></div>
+
+<section id="s-storico">
+  <h2>Storico delle sedute</h2>
+  <p class="mut">Le sedute guidate che hai chiuso, dalla più recente. "Cancella" toglie la seduta e riporta il registro com'era prima.</p>
+  <div id="listaStorico"></div>
+</section>
 
 <section id="s-test">
   <h2>Test e obiettivi</h2>
@@ -273,12 +283,12 @@ const scarico=w=>w===4||w===8;
 const NOMIB=['Base','Volume','Forza'];
 
 // navigazione
-const TABS=[['guida','Guida']].concat(GIORNI.map(g=>['g'+g.n,g.n+' · '+g.titolo])).concat([['test','Test'],['cibo','Alimentazione']]);
+const TABS=[['guida','Guida']].concat(GIORNI.map(g=>['g'+g.n,g.n+' · '+g.titolo])).concat([['storico','Storico'],['test','Test'],['cibo','Alimentazione']]);
 $('#nav').innerHTML=TABS.map(t=>`<button data-t="${t[0]}">${t[1]}</button>`).join('');
 function apri(t){
   document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='s-'+t));
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
-  D.tab=t;salva();window.scrollTo(0,0);
+  D.tab=t;salva();window.scrollTo(0,0);if(t==='storico'&&typeof disegnaStorico==='function')disegnaStorico();
 }
 $('#nav').onclick=e=>{if(e.target.dataset.t)apri(e.target.dataset.t)};
 
@@ -422,14 +432,34 @@ function pesoIniziale(e){
 function iniziaSeduta(n){
   sblocca();
   if(L&&L.g!==n&&!confirm('C\'è una seduta del giorno '+L.g+' a metà. La chiudo e inizio il giorno '+n+'?'))return;
-  if(!L||L.g!==n)L={g:n,w:SETT,passi:passi(GIORNI.find(x=>x.n===n),SETT),pos:0,fase:'serie',inizio:Date.now(),fineP:0};
+  if(!L||L.g!==n)L={g:n,w:SETT,passi:passi(GIORNI.find(x=>x.n===n),SETT),pos:0,fase:'serie',inizio:Date.now(),fineP:0,prima:foto(n,SETT)};
   salvaLive();tieniAcceso();apriLive();
 }
 function apriLive(){document.body.classList.add('live-on');$live.classList.add('on');disegnaLive()}
 function chiudiLive(){clearInterval(tick);tick=null;clearInterval(crono);crono=null;$live.classList.remove('on');document.body.classList.remove('live-on');
   try{wake&&wake.release()}catch(e){};wake=null;disegnaGiorni()}
 function esciLive(){chiudiLive()}
-function abbandona(){if(confirm('Chiudo la seduta? Le serie fatte restano nel registro.')){L=null;delete D.live;salva();chiudiLive()}}
+function foto(n,w){const o={};GIORNI.find(x=>x.n===n).es.forEach(e=>{const k=chiave(w,n,e.id);o[k]=D.log[k]?JSON.parse(JSON.stringify(D.log[k])):null});return o}
+function ripristina(prima,dopo){
+  if(!prima)return;
+  Object.keys(prima).forEach(k=>{
+    if(dopo&&JSON.stringify(D.log[k]||null)!==JSON.stringify(dopo[k]||null))return;
+    if(prima[k])D.log[k]=prima[k];else delete D.log[k];
+  });
+}
+function abbandona(){
+  const box=document.createElement('div');box.className='lv-dialogo';
+  box.innerHTML=`<div class="lv-dlg"><div class="lv-nome">Chiudere la seduta?</div>
+    <button class="lv-go rosso" id="dlgCancella">Cancella la seduta</button>
+    <div class="lv-note">Toglie dal registro le serie segnate in questa seduta.</div>
+    <button class="lv-go" id="dlgTieni">Chiudi e tieni le serie</button>
+    <button class="lv-go chiaro" id="dlgContinua">Continua la seduta</button></div>`;
+  document.body.appendChild(box);
+  const via=()=>box.remove();
+  $('#dlgContinua').onclick=via;
+  $('#dlgTieni').onclick=()=>{via();L.fineT=Date.now();chiudiSeduta()};
+  $('#dlgCancella').onclick=()=>{via();ripristina(L.prima,null);L=null;delete D.live;salva();chiudiLive()};
+}
 function barra(){
   const g=GIORNI.find(x=>x.n===L.g),pct=Math.round(100*L.pos/L.passi.length);
   return `<div class="lv-top"><button onclick="esciLive()">‹ Scheda</button><span id="lvOra">Giorno ${g.n} · ${mmss((Date.now()-L.inizio)/1000)}</span><button onclick="abbandona()">Chiudi</button></div><div class="lv-bar"><div style="width:${pct}%"></div></div>`;
@@ -509,8 +539,25 @@ function disegnaFine(){
     <button class="lv-go verde" onclick="chiudiSeduta()">Chiudi e salva</button></div>`;
 }
 function chiudiSeduta(){
-  D.sedute=D.sedute||[];D.sedute.push({g:L.g,w:L.w,data:new Date(L.inizio).toISOString(),durata:Math.round(((L.fineT||Date.now())-L.inizio)/1000)});
-  L=null;delete D.live;salva();chiudiLive();
+  D.sedute=D.sedute||[];D.sedute.push({id:L.inizio,g:L.g,w:L.w,data:new Date(L.inizio).toISOString(),durata:Math.round(((L.fineT||Date.now())-L.inizio)/1000),prima:L.prima||null,dopo:foto(L.g,L.w)});
+  L=null;delete D.live;salva();chiudiLive();disegnaStorico();
+}
+function disegnaStorico(){
+  const el=$('#listaStorico');if(!el)return;
+  const s=(D.sedute||[]).slice().sort((a,b)=>(b.id||0)-(a.id||0));
+  let h='';
+  if(L){const g=GIORNI.find(x=>x.n===L.g);h+=`<div class="box avviso"><b>Seduta in corso</b> · giorno ${g.n} ${esc(g.titolo)} · settimana ${L.w}<br><button class="btn" onclick="apriLive()">Riprendi</button><button class="btn" onclick="abbandona();apriLive()">Chiudi o cancella</button></div>`}
+  if(!s.length&&!L)h+='<p class="mut">Ancora nessuna seduta salvata.</p>';
+  h+=s.map(x=>{const g=GIORNI.find(y=>y.n===x.g),d=new Date(x.data);
+    return `<div class="box"><b>${d.toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'})} · ${d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}</b><br>Giorno ${x.g} · ${esc(g?g.titolo:'')} · settimana ${x.w} · ${mmss(x.durata)}<br><button class="btn" onclick="cancellaSeduta(${x.id||0},'${x.data}')">Cancella</button></div>`}).join('');
+  el.innerHTML=h;
+}
+function cancellaSeduta(id,data){
+  const i=(D.sedute||[]).findIndex(x=>(x.id||0)===id&&x.data===data);if(i<0)return;
+  const x=D.sedute[i];
+  const msg=x.prima?'Cancello questa seduta? Le serie che ha segnato tornano come prima.':'Cancello questa seduta dallo storico? È di una versione vecchia: le serie restano nel registro, toglile a mano nella scheda del giorno.';
+  if(!confirm(msg))return;
+  ripristina(x.prima,x.dopo);D.sedute.splice(i,1);salva();disegnaGiorni();disegnaStorico();
 }
 if(L)setTimeout(()=>{if(confirm('Hai una seduta del giorno '+L.g+' a metà. La riprendo?'))apriLive();else{L=null;delete D.live;salva()}},300);
 
