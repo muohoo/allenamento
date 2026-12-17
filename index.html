@@ -562,13 +562,15 @@ const ALIM=[
 ['Succo di frutta',50,0.3,12,0,'f','brick',200],
 ['Caffè',2,0.1,0,0,'x','tazzina',30],['Birra',43,0.5,3.6,0,'x','bottiglia',330],['Vino',80,0.1,2.6,0,'x','bicchiere',125],['Bibita gassata zuccherata',42,0,10.6,0,'x','lattina',330]];
 const AL={};ALIM.forEach(a=>AL[a[0].toLowerCase()]=a);
+// voci scritte a parole nel diario, collegate a un alimento dell'elenco: valgono 1 porzione (unità dell'alimento)
+const ALIAS={};Object.keys(ALIAS).forEach(k=>{if(AL[ALIAS[k].toLowerCase()])AL[k]=AL[ALIAS[k].toLowerCase()]});
 const PASTI=[['colazione','Colazione'],['spuntino','Spuntino'],['pranzo','Pranzo'],['dopo','Dopo l\'allenamento'],['cena','Cena'],['altro','Altro']];
 const OB={kcal:[2650,2900],p:[105,140],g:[55,85]};
 const isoD=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 let PD=isoD(new Date());
 const giorno=d=>{D.cibo=D.cibo||{};return D.cibo[d]||(D.cibo[d]={})};
 const tondo=x=>Math.round(x);
-function valori(v){const a=AL[(v.a||'').toLowerCase()];if(!a)return null;const gr=v.u?v.q*(a[7]||0):v.q,k=gr/100;return {gr,kcal:a[1]*k,p:a[2]*k,c:a[3]*k,g:a[4]*k,f:a[5]||''}}
+function valori(v){const a=AL[(v.a||'').toLowerCase()];if(!a)return null;const lib=v.q==null;if(lib&&!a[7])return null;const gr=lib?a[7]:v.u?v.q*(a[7]||0):v.q,k=gr/100;return {gr,kcal:a[1]*k,p:a[2]*k,c:a[3]*k,g:a[4]*k,f:a[5]||''}}
 function totale(lista){const t={kcal:0,p:0,c:0,g:0};(lista||[]).forEach(v=>{const x=valori(v);if(x){t.kcal+=x.kcal;t.p+=x.p;t.c+=x.c;t.g+=x.g}});return t}
 function spostaGiorno(n){const d=new Date(PD+'T12:00');d.setDate(d.getDate()+n);PD=isoD(d);disegnaPasti()}
 function mediaPeso(fine,giorni){const out=[];for(let i=0;i<giorni;i++){const d=new Date(fine+'T12:00');d.setDate(d.getDate()-i);const x=D.cibo&&D.cibo[isoD(d)];if(x&&x.peso)out.push(x.peso)}return out.length?{m:out.reduce((a,b)=>a+b,0)/out.length,n:out.length}:null}
@@ -612,7 +614,7 @@ function disegnaPasti(){
   $('#pdPasti').innerHTML=PASTI.map(([k,n])=>{
     const l=x[k]||[],tt=totale(l);
     const voci=l.map((v,i)=>{const z=valori(v),a=AL[(v.a||'').toLowerCase()];
-      return z?`<div class="pd-voce"><span>${esc(a[0])} <small>${v.u?v.q+' '+a[6]+' · ':''}${tondo(z.gr)} g · ${tondo(z.kcal)} kcal · ${tondo(z.p)} g prot.</small></span><button onclick="togliVoce('${k}',${i})" aria-label="togli">×</button></div>`
+      return z?`<div class="pd-voce"><span>${esc(a[0])} <small>${v.q==null?(a[0].toLowerCase()!==v.a.toLowerCase()?esc(v.a)+' = ':'')+'1 '+a[6]+' · ':v.u?v.q+' '+a[6]+' · ':''}${tondo(z.gr)} g · ${tondo(z.kcal)} kcal · ${tondo(z.p)} g prot.</small></span><button onclick="togliVoce('${k}',${i})" aria-label="togli">×</button></div>`
        :`<div class="pd-voce libera"><span>${esc(v.a)} <small>da stimare</small></span><button onclick="togliVoce('${k}',${i})" aria-label="togli">×</button></div>`}).join('');
     return `<div class="box pd-pasto"><h3>${n}<span>${l.length?tondo(tt.kcal)+' kcal · '+tondo(tt.p)+' g prot.':''}</span></h3>${voci}
       <div class="pd-add" data-p="${k}"><input class="al" placeholder="alimento" autocomplete="off" autocorrect="off" spellcheck="false"><input class="q" type="text" inputmode="decimal" placeholder="g"><select class="u"><option value="">g</option></select><button onclick="aggiungiVoce('${k}')" aria-label="aggiungi">+</button></div><div class="pd-sugg"></div>
