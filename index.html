@@ -37,6 +37,10 @@ body.vac nav button.tn,body:not(.vac) nav button.tv{display:none}
 .pd-add input.al{flex:1 1 150px;min-width:0}
 .pd-add input.q{width:64px}
 .pd-add button{border:1px solid var(--acc);background:var(--acc);color:#fff;border-radius:8px;font-size:18px;width:40px}
+.pd-sugg{max-height:240px;overflow-y:auto;border:1px solid var(--bd);border-radius:8px;margin-top:4px;background:#fff}
+.pd-sugg:empty{display:none}
+.pd-sugg button{display:block;width:100%;text-align:left;border:none;border-bottom:1px solid #f0f0f0;background:#fff;padding:10px 12px;font-size:16px;color:var(--fg)}
+.pd-sugg button small{color:var(--mut)}
 .pd-cons li{margin:4px 0;font-size:14px}
 nav button.on{background:var(--acc);border-color:var(--acc);color:#fff}
 main{max-width:760px;margin:0 auto;padding:12px}
@@ -603,7 +607,7 @@ function disegnaPasti(){
       return z?`<div class="pd-voce"><span>${esc(a[0])} <small>${v.u?v.q+' '+a[6]+' · ':''}${tondo(z.gr)} g · ${tondo(z.kcal)} kcal · ${tondo(z.p)} g prot.</small></span><button onclick="togliVoce('${k}',${i})" aria-label="togli">×</button></div>`
        :`<div class="pd-voce libera"><span>${esc(v.a)} <small>da stimare</small></span><button onclick="togliVoce('${k}',${i})" aria-label="togli">×</button></div>`}).join('');
     return `<div class="box pd-pasto"><h3>${n}<span>${l.length?tondo(tt.kcal)+' kcal · '+tondo(tt.p)+' g prot.':''}</span></h3>${voci}
-      <div class="pd-add" data-p="${k}"><input class="al" list="pdAlimenti" placeholder="alimento" autocomplete="off"><input class="q" type="text" inputmode="decimal" placeholder="g"><select class="u"><option value="">g</option></select><button onclick="aggiungiVoce('${k}')" aria-label="aggiungi">+</button></div>
+      <div class="pd-add" data-p="${k}"><input class="al" placeholder="alimento" autocomplete="off" autocorrect="off" spellcheck="false"><input class="q" type="text" inputmode="decimal" placeholder="g"><select class="u"><option value="">g</option></select><button onclick="aggiungiVoce('${k}')" aria-label="aggiungi">+</button></div><div class="pd-sugg"></div>
       ${!l.length&&(ieri[k]||[]).length?`<button class="btn" onclick="comeIeri('${k}')">Come ieri</button>`:''}</div>`}).join('');
 }
 function aggiornaUnita(box){const a=AL[box.querySelector('.al').value.trim().toLowerCase()],s=box.querySelector('.u');s.innerHTML='<option value="">g</option>'+(a&&a[6]?`<option value="1">${a[6]} (${a[7]} g)</option>`:'');if(a&&a[6])s.value='1';box.querySelector('.q').placeholder=s.value?'n.':'g'}
@@ -616,7 +620,16 @@ function aggiungiVoce(k){
 function togliVoce(k,i){const x=giorno(PD);x[k].splice(i,1);if(!x[k].length)delete x[k];salva();disegnaPasti()}
 function comeIeri(k){const y=D.cibo[giornoPrima(1)]||{};giorno(PD)[k]=JSON.parse(JSON.stringify(y[k]||[]));salva();disegnaPasti()}
 $('#pdAlimenti').innerHTML=ALIM.map(a=>`<option value="${esc(a[0])}">`).join('');
-$('#pdPasti').addEventListener('input',e=>{if(e.target.classList.contains('al'))aggiornaUnita(e.target.closest('.pd-add'))});
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ');
+function suggerisci(box){
+  const q=norm(box.querySelector('.al').value).trim(),el=box.nextElementSibling;
+  if(!q){el.innerHTML='';return}
+  const pz=q.split(/\s+/),m=ALIM.filter(a=>{const n=norm(a[0]);return pz.every(w=>n.includes(w))});
+  m.sort((a,b)=>(norm(b[0]).startsWith(q)-norm(a[0]).startsWith(q))||a[0].localeCompare(b[0],'it'));
+  el.innerHTML=m.map(a=>`<button type="button" data-n="${esc(a[0])}">${esc(a[0])} <small>${a[1]} kcal/100 g</small></button>`).join('')+(m.length?'':'<button type="button" disabled><small>Non è nell\'elenco: premi + e lo salvo a parole</small></button>');
+}
+$('#pdPasti').addEventListener('input',e=>{if(e.target.classList.contains('al')){const b=e.target.closest('.pd-add');aggiornaUnita(b);suggerisci(b)}});
+$('#pdPasti').addEventListener('click',e=>{const t=e.target.closest('.pd-sugg button[data-n]');if(!t)return;const b=t.parentElement.previousElementSibling;b.querySelector('.al').value=t.dataset.n;aggiornaUnita(b);t.parentElement.innerHTML='';b.querySelector('.q').focus()});
 $('#pdPasti').addEventListener('change',e=>{const b=e.target.closest('.pd-add');if(!b)return;if(e.target.classList.contains('al'))aggiornaUnita(b);if(e.target.classList.contains('u'))b.querySelector('.q').placeholder=e.target.value?'n.':'g'});
 $('#pdPasti').addEventListener('keydown',e=>{if(e.key==='Enter'){const b=e.target.closest('.pd-add');if(b)aggiungiVoce(b.dataset.p)}});
 $('#pdPrima').onclick=()=>spostaGiorno(-1);$('#pdDopo').onclick=()=>spostaGiorno(1);
