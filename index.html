@@ -18,6 +18,26 @@ nav::-webkit-scrollbar{display:none}
 nav button{flex:0 0 auto;border:1px solid var(--bd);background:#fff;border-radius:18px;padding:7px 12px;font-size:14px;color:var(--fg)}
 body.vac nav button.tn,body:not(.vac) nav button.tv{display:none}
 .box.vacanza{border-color:#f0a020;background:#fff8e6}
+.pd-data{display:flex;align-items:center;gap:8px;margin:6px 0}
+.pd-data input{font-size:16px;padding:6px;border:1px solid var(--bd);border-radius:8px}
+.pd-data button{border:1px solid var(--bd);background:#fff;border-radius:8px;font-size:18px;width:40px;height:36px}
+.pd-tot{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin-top:6px}
+.pd-tot div{font-size:14px}
+.pd-bar{height:6px;background:#e5e7eb;border-radius:3px;margin-top:3px;overflow:hidden}
+.pd-bar i{display:block;height:100%;background:var(--acc)}
+.pd-bar i.su{background:#d93025}.pd-bar i.ok{background:#188038}
+.pd-pasto h3{margin:0;font-size:16px;display:flex;justify-content:space-between;align-items:baseline}
+.pd-pasto h3 span{font-size:13px;color:var(--mut);font-weight:400}
+.pd-voce{display:flex;justify-content:space-between;align-items:center;font-size:14px;padding:5px 0;border-bottom:1px solid #f0f0f0}
+.pd-voce small{color:var(--mut)}
+.pd-voce button{border:none;background:none;color:#d93025;font-size:18px;padding:0 4px}
+.pd-voce.libera{font-style:italic}
+.pd-add{display:flex;gap:5px;margin-top:6px;flex-wrap:wrap}
+.pd-add input,.pd-add select{font-size:16px;padding:6px;border:1px solid var(--bd);border-radius:8px;background:#fff}
+.pd-add input.al{flex:1 1 150px;min-width:0}
+.pd-add input.q{width:64px}
+.pd-add button{border:1px solid var(--acc);background:var(--acc);color:#fff;border-radius:8px;font-size:18px;width:40px}
+.pd-cons li{margin:4px 0;font-size:14px}
 nav button.on{background:var(--acc);border-color:var(--acc);color:#fff}
 main{max-width:760px;margin:0 auto;padding:12px}
 section{display:none}section.on{display:block}
@@ -285,6 +305,19 @@ body.live-on{overflow:hidden}
   <p class="mut">Fonti: Morton e altri, British Journal of Sports Medicine 2018 (proteine); posizione ufficiale ISSN sulla creatina, 2017; Monash University, dieta a basso FODMAP; linee guida NICE CG61 sul colon irritabile; Iraki e altri, Sports 2019 (ritmo di crescita).</p>
 </section>
 
+<section id="s-pasti" class="noprint">
+  <h2>Pasti e peso</h2>
+  <div class="pd-data"><button id="pdPrima" aria-label="giorno prima">‹</button><input type="date" id="pdData"><button id="pdDopo" aria-label="giorno dopo">›</button></div>
+  <div class="box"><b>Peso del mattino</b>
+    <div class="pd-add"><input type="text" inputmode="decimal" id="pdPeso" placeholder="kg" style="width:90px"> <span class="mut">kg, a digiuno, dopo il bagno</span></div>
+    <div class="mut" id="pdMedia"></div>
+  </div>
+  <div class="box" id="pdTotali"></div>
+  <div id="pdPasti"></div>
+  <datalist id="pdAlimenti"></datalist>
+  <p class="mut">Scegli un alimento dall'elenco e scrivi la quantità: i valori sono medi, per alimento crudo se non è scritto "cotto". Se il cibo non è nell'elenco, scrivilo a parole (per esempio "pizza margherita" o "piatto di lasagne"): resta nel diario e lo stimo io quando mi chiedi l'analisi.</p>
+</section>
+
 </main>
 
 <div id="live"></div>
@@ -314,13 +347,13 @@ const NOMIB=['Base','Volume','Forza'];
 
 // navigazione
 const etichetta=g=>g.v?g.v:'Giorno '+g.n;
-const TABS=[['guida','Guida']].concat(GIORNI.map(g=>['g'+g.n,(g.v||g.n)+' · '+g.titolo,g.v?'tv':'tn'])).concat([['storico','Storico'],['test','Test'],['cibo','Alimentazione']]);
+const TABS=[['guida','Guida']].concat(GIORNI.map(g=>['g'+g.n,(g.v||g.n)+' · '+g.titolo,g.v?'tv':'tn'])).concat([['storico','Storico'],['test','Test'],['pasti','Pasti'],['cibo','Alimentazione']]);
 $('#nav').innerHTML=TABS.map(t=>`<button data-t="${t[0]}"${t[2]?` class="${t[2]}"`:''}>${t[1]}</button>`).join('');
 document.body.classList.toggle('vac',!!D.vacanza);
 function apri(t){
   document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='s-'+t));
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
-  D.tab=t;salva();window.scrollTo(0,0);if(t==='storico'&&typeof disegnaStorico==='function')disegnaStorico();
+  D.tab=t;salva();window.scrollTo(0,0);if(t==='storico'&&typeof disegnaStorico==='function')disegnaStorico();if(t==='pasti'){PD=isoD(new Date());disegnaPasti()}
 }
 $('#nav').onclick=e=>{if(e.target.dataset.t)apri(e.target.dataset.t)};
 
@@ -488,6 +521,105 @@ $('#syncOra').onclick=()=>{statoSync('Sincronizzo...');sincronizza(false)};
 $('#syncScollega').onclick=()=>{if(confirm('Scollego questo dispositivo? I dati restano qui e su GitHub.')){S={};salvaS();statoSync()}};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sincronizza(false)});
 statoSync();sincronizza(true);
+
+// pasti e peso: diario giornaliero con i valori nutrizionali
+// [nome, kcal, proteine, carboidrati, grassi per 100 g, segno (f = spesso dà fastidio, x = da ridurre), unità, grammi per unità]
+const ALIM=[
+['Fiocchi d\'avena',370,13,60,7],['Riso',350,7,79,0.6],['Riso cotto',130,2.7,28,0.3],['Pasta di riso',355,7,79,1],['Pasta di mais',355,7,78,1.5],
+['Pasta di grano',353,12,72,1.5,'f'],['Patate',77,2,17,0.1],['Patate dolci',86,1.6,20,0.1],['Quinoa',368,14,64,6],['Polenta (farina di mais)',360,8,76,2.7],
+['Gallette di riso',387,8,81,2.8,'','galletta',8],['Pane di farro a lievitazione naturale',260,9,50,2,'','fetta',40],['Pane bianco',270,9,55,1.5,'f','fetta',40],
+['Fette biscottate',410,11,76,6,'f','fetta',10],['Corn flakes',380,7,84,0.9],['Cous cous',360,12,72,1,'f'],
+['Petto di pollo',110,23,0,1.5],['Petto di tacchino',107,24,0,1],['Cosce di pollo disossate',140,19,0,7],['Manzo magro',130,21,0,5],['Macinato di manzo',215,18,0,15],
+['Bresaola',151,32,0,2],['Prosciutto crudo',220,26,0,13],['Prosciutto cotto',140,20,1,6],['Uovo',128,12.4,0,8.7,'','uovo',55],['Albume',45,11,0.7,0],
+['Merluzzo',75,17,0,0.7],['Orata',120,20,0,4],['Salmone',200,20,0,13],['Tonno al naturale (sgocciolato)',105,24,0,1,'','scatoletta',56],
+['Tonno sott\'olio (sgocciolato)',190,25,0,10,'','scatoletta',56],['Gamberi',80,18,0.5,0.8],['Tofu compatto',145,15,2,9],
+['Proteine whey isolate',370,88,2,1,'','misurino',30],['Ceci cotti',140,8,20,2.5,'f'],['Lenticchie cotte',115,9,17,0.4,'f'],
+['Latte senza lattosio',46,3.4,4.9,1.5,'','bicchiere',250],['Latte con lattosio',46,3.4,4.9,1.5,'f','bicchiere',250],
+['Yogurt greco 0% senza lattosio',57,10,3.5,0.2,'','vasetto',170],['Yogurt greco intero',97,9,4,5,'','vasetto',170],['Yogurt bianco senza lattosio',60,3.5,5,3,'','vasetto',125],
+['Skyr',63,11,4,0.2,'','vasetto',150],['Parmigiano',392,33,0,28],['Mozzarella senza lattosio',250,18,1,19,'','mozzarella',125],['Mozzarella',253,18,1,19,'f','mozzarella',125],
+['Ricotta',146,9,3.5,11,'f'],['Fiocchi di latte',100,12,3,4.5],
+['Banana',89,1.1,23,0.3,'','banana',120],['Kiwi',61,1.1,15,0.5,'','kiwi',75],['Arancia',47,0.9,12,0.1,'','arancia',150],['Mandarino',53,0.8,13,0.3,'','mandarino',80],
+['Fragole',32,0.7,7.7,0.3],['Mirtilli',57,0.7,14,0.3],['Uva',69,0.7,18,0.2],['Ananas',50,0.5,13,0.1],['Mela',52,0.3,14,0.2,'f','mela',180],['Pera',57,0.4,15,0.1,'f','pera',180],
+['Zucchine',17,1.2,3.1,0.3],['Carote',41,0.9,10,0.2],['Spinaci',23,2.9,3.6,0.4],['Peperoni',31,1,6,0.3],['Lattuga',15,1.4,2.9,0.2],['Pomodori',18,0.9,3.9,0.2],
+['Melanzane',25,1,6,0.2],['Fagiolini',31,1.8,7,0.2],['Cetrioli',15,0.7,3.6,0.1],['Broccoli',34,2.8,7,0.4],['Cipolla',40,1.1,9,0.1,'f'],['Funghi',22,3.1,3.3,0.3,'f'],
+['Olio d\'oliva',884,0,0,100,'','cucchiaio',10],['Burro di arachidi',590,25,16,50,'','cucchiaio',15],['Noci',654,15,14,65],['Mandorle',579,21,22,50],
+['Burro',717,0.9,0.1,81,'','cucchiaino',5],['Cioccolato fondente 70%',600,8,46,43,'','quadretto',10],
+['Miele',304,0.3,82,0,'f','cucchiaino',7],['Zucchero',400,0,100,0,'','cucchiaino',5],['Marmellata',250,0.4,62,0,'','cucchiaino',10],
+['Biscotti secchi',450,7,72,15,'f','biscotto',10],['Pizza margherita',270,11,33,10,'f','pizza',350],
+['Caffè',2,0.1,0,0,'x','tazzina',30],['Birra',43,0.5,3.6,0,'x','bottiglia',330],['Vino',80,0.1,2.6,0,'x','bicchiere',125],['Bibita gassata zuccherata',42,0,10.6,0,'x','lattina',330]];
+const AL={};ALIM.forEach(a=>AL[a[0].toLowerCase()]=a);
+const PASTI=[['colazione','Colazione'],['spuntino','Spuntino'],['pranzo','Pranzo'],['dopo','Dopo l\'allenamento'],['cena','Cena'],['altro','Altro']];
+const OB={kcal:[2650,2900],p:[105,140],g:[55,85]};
+const isoD=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+let PD=isoD(new Date());
+const giorno=d=>{D.cibo=D.cibo||{};return D.cibo[d]||(D.cibo[d]={})};
+const tondo=x=>Math.round(x);
+function valori(v){const a=AL[(v.a||'').toLowerCase()];if(!a)return null;const gr=v.u?v.q*(a[7]||0):v.q,k=gr/100;return {gr,kcal:a[1]*k,p:a[2]*k,c:a[3]*k,g:a[4]*k,f:a[5]||''}}
+function totale(lista){const t={kcal:0,p:0,c:0,g:0};(lista||[]).forEach(v=>{const x=valori(v);if(x){t.kcal+=x.kcal;t.p+=x.p;t.c+=x.c;t.g+=x.g}});return t}
+function spostaGiorno(n){const d=new Date(PD+'T12:00');d.setDate(d.getDate()+n);PD=isoD(d);disegnaPasti()}
+function mediaPeso(fine,giorni){const out=[];for(let i=0;i<giorni;i++){const d=new Date(fine+'T12:00');d.setDate(d.getDate()-i);const x=D.cibo&&D.cibo[isoD(d)];if(x&&x.peso)out.push(x.peso)}return out.length?{m:out.reduce((a,b)=>a+b,0)/out.length,n:out.length}:null}
+function giornoPrima(n){const d=new Date(PD+'T12:00');d.setDate(d.getDate()-n);return isoD(d)}
+function obKcal(){const e=D.kcalAgg||0;return [OB.kcal[0]+e,OB.kcal[1]+e]}
+function testoPeso(){
+  const a=mediaPeso(PD,7),b=mediaPeso(giornoPrima(7),7),c=mediaPeso(giornoPrima(14),7),f=x=>x.toFixed(1).replace('.',',');
+  if(!a)return 'Pesati almeno 3 mattine a settimana: qui compare la media dei 7 giorni.';
+  let t=`Media degli ultimi 7 giorni: ${f(a.m)} kg (${a.n} ${a.n===1?'pesata':'pesate'}).`;
+  if(!b||a.n<2||b.n<2)return t+' Per il confronto servono almeno 2 pesate in questa settimana e nella precedente.';
+  const d=a.m-b.m;t+=` Settimana prima: ${f(b.m)} kg (${d>=0?'+':''}${d.toFixed(2).replace('.',',')} kg).`;
+  if(d>0.3)return t+'<br><b>Sale più di 0,3 kg a settimana: togli 150 kcal.</b> <button class="btn" onclick="cambiaKcal(-150)">Obiettivo −150 kcal</button>';
+  if(c&&c.n>=2&&a.m<=c.m+0.05&&d<=0.05)return t+'<br><b>Da 3 settimane la media non sale: aggiungi 150 kcal</b>, per esempio un cucchiaio di burro di arachidi. <button class="btn" onclick="cambiaKcal(150)">Obiettivo +150 kcal</button>';
+  return t+' Il ritmo giusto è +0,1-0,2 kg a settimana.';
+}
+function cambiaKcal(n){D.kcalAgg=(D.kcalAgg||0)+n;salva();disegnaPasti()}
+function barraPd(v,[mi,ma]){const pc=Math.min(100,100*v/ma),cl=v>ma*1.03?'su':v>=mi?'ok':'';return `<div class="pd-bar"><i class="${cl}" style="width:${pc}%"></i></div>`}
+function consigliGiorno(x){
+  const tutte=PASTI.flatMap(p=>x[p[0]]||[]);if(!tutte.length)return '';
+  const t=totale(tutte),[k0,k1]=obKcal(),out=[],libere=tutte.filter(v=>!valori(v));
+  if(libere.length)out.push(`${libere.length} ${libere.length===1?'voce scritta':'voci scritte'} a parole (${libere.map(v=>esc(v.a)).join(', ')}): i totali non le contano. Le stimo io quando mi chiedi l'analisi.`);
+  if(t.kcal<k0)out.push(`Mancano circa ${tondo(k0-t.kcal)} kcal per l'obiettivo. Aggiungi carboidrati: 100 g di riso crudo valgono 350 kcal, 300 g di patate 230 kcal.`);
+  else if(t.kcal>k1+100)out.push(`Sei ${tondo(t.kcal-k1)} kcal sopra l'obiettivo. Un giorno capita; se si ripete, taglia condimenti e dolci.`);
+  else out.push('Calorie nell\'obiettivo.');
+  if(t.p<OB.p[0])out.push(`Mancano ${tondo(OB.p[0]-t.p)} g di proteine: un misurino di whey ne dà 26 g, 150 g di pollo 35 g, 170 g di yogurt greco 17 g.`);
+  else out.push('Proteine a posto.');
+  if(t.g>OB.g[1])out.push(`Grassi alti (${tondo(t.g)} g, obiettivo ${OB.g[0]}-${OB.g[1]} g): pesa l'olio col cucchiaio e scegli carni e formaggi più magri.`);
+  const pp=PASTI.filter(p=>totale(x[p[0]]).p>=25).length;
+  if(t.p>=60&&pp<3)out.push(`Proteine concentrate in ${pp} ${pp===1?'pasto':'pasti'}: meglio 4 pasti da 25-35 g.`);
+  const f=[...new Set(tutte.filter(v=>(valori(v)||{}).f==='f').map(v=>AL[v.a.toLowerCase()][0]))],xx=[...new Set(tutte.filter(v=>(valori(v)||{}).f==='x').map(v=>AL[v.a.toLowerCase()][0]))];
+  if(f.length)out.push(`Oggi ${f.join(', ').toLowerCase()}: ${f.length>1?'spesso danno':'spesso dà'} fastidio all'intestino. Se stai bene, nessun problema.`);
+  if(xx.length)out.push(`Oggi ${xx.join(', ').toLowerCase()}: la scheda Alimentazione consiglia di ${xx.length>1?'ridurli':'ridurlo'}.`);
+  return '<ul class="pd-cons">'+out.map(s=>'<li>'+s+'</li>').join('')+'</ul>';
+}
+function disegnaPasti(){
+  const x=giorno(PD),tutte=PASTI.flatMap(p=>x[p[0]]||[]),t=totale(tutte),kk=obKcal();
+  $('#pdData').value=PD;$('#pdPeso').value=x.peso||'';$('#pdMedia').innerHTML=testoPeso();
+  const r=(n,v,o,u)=>`<div><b>${n}</b> ${tondo(v)} ${u} <span class="mut">/ ${o[0]}-${o[1]}</span>${barraPd(v,o)}</div>`;
+  $('#pdTotali').innerHTML=`<b>Totale del giorno</b><div class="pd-tot">${r('Kcal',t.kcal,kk,'')}${r('Proteine',t.p,OB.p,'g')}<div><b>Carboidrati</b> ${tondo(t.c)} g</div>${r('Grassi',t.g,OB.g,'g')}</div>`+(tutte.length?consigliGiorno(x):'<p class="mut">Ancora niente per questo giorno.</p>')+(D.kcalAgg?`<div class="mut">Obiettivo calorie corretto di ${D.kcalAgg>0?'+':''}${D.kcalAgg} kcal. <a href="#" onclick="D.kcalAgg=0;salva();disegnaPasti();return false">Azzera</a></div>`:'');
+  const ieri=D.cibo[giornoPrima(1)]||{};
+  $('#pdPasti').innerHTML=PASTI.map(([k,n])=>{
+    const l=x[k]||[],tt=totale(l);
+    const voci=l.map((v,i)=>{const z=valori(v),a=AL[(v.a||'').toLowerCase()];
+      return z?`<div class="pd-voce"><span>${esc(a[0])} <small>${v.u?v.q+' '+a[6]+' · ':''}${tondo(z.gr)} g · ${tondo(z.kcal)} kcal · ${tondo(z.p)} g prot.</small></span><button onclick="togliVoce('${k}',${i})" aria-label="togli">×</button></div>`
+       :`<div class="pd-voce libera"><span>${esc(v.a)} <small>da stimare</small></span><button onclick="togliVoce('${k}',${i})" aria-label="togli">×</button></div>`}).join('');
+    return `<div class="box pd-pasto"><h3>${n}<span>${l.length?tondo(tt.kcal)+' kcal · '+tondo(tt.p)+' g prot.':''}</span></h3>${voci}
+      <div class="pd-add" data-p="${k}"><input class="al" list="pdAlimenti" placeholder="alimento" autocomplete="off"><input class="q" type="text" inputmode="decimal" placeholder="g"><select class="u"><option value="">g</option></select><button onclick="aggiungiVoce('${k}')" aria-label="aggiungi">+</button></div>
+      ${!l.length&&(ieri[k]||[]).length?`<button class="btn" onclick="comeIeri('${k}')">Come ieri</button>`:''}</div>`}).join('');
+}
+function aggiornaUnita(box){const a=AL[box.querySelector('.al').value.trim().toLowerCase()],s=box.querySelector('.u');s.innerHTML='<option value="">g</option>'+(a&&a[6]?`<option value="1">${a[6]} (${a[7]} g)</option>`:'');if(a&&a[6])s.value='1';box.querySelector('.q').placeholder=s.value?'n.':'g'}
+function aggiungiVoce(k){
+  const box=document.querySelector(`.pd-add[data-p="${k}"]`),nome=box.querySelector('.al').value.trim();if(!nome)return;
+  const a=AL[nome.toLowerCase()],q=parseFloat(String(box.querySelector('.q').value).replace(',','.')),u=box.querySelector('.u').value==='1';
+  if(a&&!(q>0)){box.querySelector('.q').focus();return}
+  const x=giorno(PD);(x[k]=x[k]||[]).push(a?{a:a[0],q,u:u?1:0}:{a:nome});salva();disegnaPasti();
+}
+function togliVoce(k,i){const x=giorno(PD);x[k].splice(i,1);if(!x[k].length)delete x[k];salva();disegnaPasti()}
+function comeIeri(k){const y=D.cibo[giornoPrima(1)]||{};giorno(PD)[k]=JSON.parse(JSON.stringify(y[k]||[]));salva();disegnaPasti()}
+$('#pdAlimenti').innerHTML=ALIM.map(a=>`<option value="${esc(a[0])}">`).join('');
+$('#pdPasti').addEventListener('input',e=>{if(e.target.classList.contains('al'))aggiornaUnita(e.target.closest('.pd-add'))});
+$('#pdPasti').addEventListener('change',e=>{const b=e.target.closest('.pd-add');if(!b)return;if(e.target.classList.contains('al'))aggiornaUnita(b);if(e.target.classList.contains('u'))b.querySelector('.q').placeholder=e.target.value?'n.':'g'});
+$('#pdPasti').addEventListener('keydown',e=>{if(e.key==='Enter'){const b=e.target.closest('.pd-add');if(b)aggiungiVoce(b.dataset.p)}});
+$('#pdPrima').onclick=()=>spostaGiorno(-1);$('#pdDopo').onclick=()=>spostaGiorno(1);
+$('#pdData').onchange=e=>{if(e.target.value){PD=e.target.value;disegnaPasti()}};
+$('#pdPeso').onchange=e=>{const v=parseFloat(String(e.target.value).replace(',','.')),x=giorno(PD);if(v>30&&v<200)x.peso=Math.round(v*10)/10;else delete x.peso;salva();$('#pdMedia').innerHTML=testoPeso()};
 
 // vacanza: la settimana si ferma e le schede diventano V1-V3
 const oggiISO=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
