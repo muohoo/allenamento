@@ -612,7 +612,7 @@ function consigliGiorno(x){
   if(t.kcal<k0)out.push(`Mancano circa ${tondo(k0-t.kcal)} kcal per l'obiettivo. Aggiungi carboidrati: 100 g di riso crudo valgono 350 kcal, 300 g di patate 230 kcal.`);
   else if(t.kcal>k1+100)out.push(`Sei ${tondo(t.kcal-k1)} kcal sopra l'obiettivo. Un giorno capita; se si ripete, taglia condimenti e dolci.`);
   else out.push('Calorie nell\'obiettivo.');
-  if(t.p<OB.p[0])out.push(`Mancano ${tondo(OB.p[0]-t.p)} g di proteine: un misurino di whey ne dà 26 g, 150 g di pollo 35 g, 170 g di yogurt greco 17 g.`);
+  if(t.p<OB.p[0])out.push(`Mancano ${tondo(OB.p[0]-t.p)} g di proteine: 150 g di petto di pollo ne danno 35 g, un vasetto di yogurt greco 17 g, 2 uova 14 g, una scatoletta di tonno 13 g.`);
   else out.push('Proteine a posto.');
   if(t.g>OB.g[1])out.push(`Grassi alti (${tondo(t.g)} g, obiettivo ${OB.g[0]}-${OB.g[1]} g): pesa l'olio col cucchiaio e scegli carni e formaggi più magri.`);
   const pp=PASTI.filter(p=>totale(x[p[0]]).p>=25).length;
