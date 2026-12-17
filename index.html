@@ -598,10 +598,8 @@ function tutteVoci(x){return PASTI.flatMap(p=>x[p[0]]||[]).concat(vociInteg(x))}
 function giorniCreatina(n){let c=0;for(let i=0;i<n;i++){const d=new Date(PD+'T12:00');d.setDate(d.getDate()-i);const y=D.cibo&&D.cibo[isoD(d)];if(y&&y.integ&&y.integ.crea)c++}return c}
 function segnaInteg(k,v){const x=giorno(PD);x.integ=x.integ||{};if(v)x.integ[k]=v;else delete x.integ[k];if(!Object.keys(x.integ).length)delete x.integ;salva();disegnaPasti()}
 function disegnaInteg(x){
-  const i=x.integ||{},w=i.whey||0,c=giorniCreatina(28);
-  const bw=[0,1,2].map(n=>`<button class="btn${w===n?' pieno':''}" onclick="segnaInteg('whey',${n})">${n}</button>`).join('');
-  $('#pdInteg').innerHTML=`<b>Integratori</b>
-    <div class="riga">Proteine whey isolate, misurini da 30 g (26 g di proteine l'uno):<br>${bw}</div>
+  const i=x.integ||{},c=giorniCreatina(28);
+  $('#pdInteg').innerHTML=`<b>Creatina</b>
     <div class="riga">Creatina monoidrato, 3-5 g:<br><button class="btn${i.crea?' pieno':''}" onclick="segnaInteg('crea',${i.crea?0:1})">${i.crea?'Presa ✓':'Segna presa'}</button></div>
     <div class="mut">Creatina presa ${c} ${c===1?'giorno':'giorni'} sugli ultimi 28. Senza la fase di carico i muscoli sono pieni dopo circa 4 settimane di dosi quotidiane.</div>`;
 }
