@@ -73,6 +73,7 @@ h3{font-size:17px;margin:18px 0 6px}
 .prima{font-size:13px;color:var(--ok);margin-top:4px}
 .btn{display:inline-block;border:1px solid var(--acc);background:#fff;color:var(--acc);border-radius:10px;padding:8px 12px;font-size:15px;margin:4px 6px 4px 0}
 .btn.pieno{background:var(--acc);color:#fff}
+.pd-int .riga{margin-top:8px}.pd-int .btn{min-width:44px;text-align:center}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{border:1px solid var(--bd);padding:5px 6px;text-align:left;vertical-align:top}
 th{background:#f0f3f6}
@@ -293,7 +294,7 @@ body.live-on{overflow:hidden}
   <h3>Integratori utili</h3>
   <ul>
     <li><b>Proteine del siero isolate</b> (whey isolate): hanno pochissimo lattosio. Scegli quelle senza polioli e senza inulina.</li>
-    <li><b>Creatina monoidrato:</b> 3-5 g al giorno, tutti i giorni, a qualsiasi ora. È l'integratore più studiato per forza e massa. Senza la fase di carico ci vogliono circa 4 settimane per saturare i muscoli. Gli studi non mostrano più disturbi intestinali rispetto a chi non la prende.</li>
+    <li><b>Creatina monoidrato:</b> 3-5 g al giorno, tutti i giorni, a qualsiasi ora. È l'integratore più studiato per forza e massa. La creatina funziona quando le scorte nei muscoli sono piene. La "fase di carico" (circa 20 g al giorno per 5-7 giorni) le riempie in una settimana; con 3-5 g al giorno, senza carico, si riempiono in circa 4 settimane, e poi l'effetto è lo stesso. Conta prenderla tutti i giorni: segnala nella scheda Pasti. Gli studi non mostrano più disturbi intestinali rispetto a chi non la prende.</li>
   </ul>
 
   <h3>Una giornata di esempio (circa 2.500 kcal, 140-150 g di proteine)</h3>
@@ -316,6 +317,7 @@ body.live-on{overflow:hidden}
     <div class="pd-add"><input type="text" inputmode="decimal" id="pdPeso" placeholder="kg" style="width:90px"> <span class="mut">kg, a digiuno, dopo il bagno</span></div>
     <div class="mut" id="pdMedia"></div>
   </div>
+  <div class="box pd-int" id="pdInteg"></div>
   <div class="box" id="pdTotali"></div>
   <div id="pdPasti"></div>
   <datalist id="pdAlimenti"></datalist>
@@ -590,8 +592,21 @@ function testoPeso(){
 }
 function cambiaKcal(n){D.kcalAgg=(D.kcalAgg||0)+n;salva();disegnaPasti()}
 function barraPd(v,[mi,ma]){const pc=Math.min(100,100*v/ma),cl=v>ma*1.03?'su':v>=mi?'ok':'';return `<div class="pd-bar"><i class="${cl}" style="width:${pc}%"></i></div>`}
+// integratori del giorno: x.integ={whey: misurini, crea: 1}; la whey entra nei totali come voce
+function vociInteg(x){const w=x.integ&&x.integ.whey;return w?[{a:'Proteine whey isolate',q:w,u:1}]:[]}
+function tutteVoci(x){return PASTI.flatMap(p=>x[p[0]]||[]).concat(vociInteg(x))}
+function giorniCreatina(n){let c=0;for(let i=0;i<n;i++){const d=new Date(PD+'T12:00');d.setDate(d.getDate()-i);const y=D.cibo&&D.cibo[isoD(d)];if(y&&y.integ&&y.integ.crea)c++}return c}
+function segnaInteg(k,v){const x=giorno(PD);x.integ=x.integ||{};if(v)x.integ[k]=v;else delete x.integ[k];if(!Object.keys(x.integ).length)delete x.integ;salva();disegnaPasti()}
+function disegnaInteg(x){
+  const i=x.integ||{},w=i.whey||0,c=giorniCreatina(28);
+  const bw=[0,1,2].map(n=>`<button class="btn${w===n?' pieno':''}" onclick="segnaInteg('whey',${n})">${n}</button>`).join('');
+  $('#pdInteg').innerHTML=`<b>Integratori</b>
+    <div class="riga">Proteine whey isolate, misurini da 30 g (26 g di proteine l'uno):<br>${bw}</div>
+    <div class="riga">Creatina monoidrato, 3-5 g:<br><button class="btn${i.crea?' pieno':''}" onclick="segnaInteg('crea',${i.crea?0:1})">${i.crea?'Presa ✓':'Segna presa'}</button></div>
+    <div class="mut">Creatina presa ${c} ${c===1?'giorno':'giorni'} sugli ultimi 28. Senza la fase di carico i muscoli sono pieni dopo circa 4 settimane di dosi quotidiane.</div>`;
+}
 function consigliGiorno(x){
-  const tutte=PASTI.flatMap(p=>x[p[0]]||[]);if(!tutte.length)return '';
+  const tutte=tutteVoci(x);if(!tutte.length)return '';
   const t=totale(tutte),[k0,k1]=obKcal(),out=[],libere=tutte.filter(v=>!valori(v));
   if(libere.length)out.push(`${libere.length} ${libere.length===1?'voce scritta':'voci scritte'} a parole (${libere.map(v=>esc(v.a)).join(', ')}): i totali non le contano. Le stimo io quando mi chiedi l'analisi.`);
   if(t.kcal<k0)out.push(`Mancano circa ${tondo(k0-t.kcal)} kcal per l'obiettivo. Aggiungi carboidrati: 100 g di riso crudo valgono 350 kcal, 300 g di patate 230 kcal.`);
@@ -608,7 +623,7 @@ function consigliGiorno(x){
   return '<ul class="pd-cons">'+out.map(s=>'<li>'+s+'</li>').join('')+'</ul>';
 }
 function disegnaPasti(){
-  const x=giorno(PD),tutte=PASTI.flatMap(p=>x[p[0]]||[]),t=totale(tutte),kk=obKcal();
+  const x=giorno(PD),tutte=tutteVoci(x),t=totale(tutte),kk=obKcal();disegnaInteg(x);
   $('#pdData').value=PD;$('#pdPeso').value=x.peso||'';$('#pdMedia').innerHTML=testoPeso();
   const r=(n,v,o,u)=>`<div><b>${n}</b> ${tondo(v)} ${u} <span class="mut">/ ${o[0]}-${o[1]}</span>${barraPd(v,o)}</div>`;
   $('#pdTotali').innerHTML=`<b>Totale del giorno</b><div class="pd-tot">${r('Kcal',t.kcal,kk,'')}${r('Proteine',t.p,OB.p,'g')}<div><b>Carboidrati</b> ${tondo(t.c)} g</div>${r('Grassi',t.g,OB.g,'g')}</div>`+(tutte.length?consigliGiorno(x):'<p class="mut">Ancora niente per questo giorno.</p>')+(D.kcalAgg?`<div class="mut">Obiettivo calorie corretto di ${D.kcalAgg>0?'+':''}${D.kcalAgg} kcal. <a href="#" onclick="D.kcalAgg=0;salva();disegnaPasti();return false">Azzera</a></div>`:'');
