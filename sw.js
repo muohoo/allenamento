@@ -1,5 +1,5 @@
 // Generato da genera_sito.py: non modificare a mano.
-const CACHE = 'allenamento-7e68d3600dd3';
+const CACHE = 'allenamento-9d52bf73e3c2';
 const FILE = ["./", "index.html", "manifest.webmanifest", "icona-180.png", "icona-512.png"];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILE)).then(() => self.skipWaiting()));
