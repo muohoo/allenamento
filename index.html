@@ -37,6 +37,11 @@ body.vac nav button.tn,body:not(.vac) nav button.tv{display:none}
 .pd-add input.al{flex:1 1 150px;min-width:0}
 .pd-add input.q{width:64px}
 .pd-add button{border:1px solid var(--acc);background:var(--acc);color:#fff;border-radius:8px;font-size:18px;width:40px}
+#pdNuovo summary{cursor:pointer;font-weight:600}#pdNuovo .campi{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+#pdNuovo label{font-size:13px;color:#555;display:flex;flex-direction:column;gap:2px}#pdNuovo label.tutta{grid-column:1/-1}
+[hidden]{display:none!important}#pdNuovo input{width:100%;box-sizing:border-box;min-width:0;font-size:16px;padding:6px;border:1px solid var(--bd);border-radius:8px;background:#fff}
+#pdVideo{width:100%;max-height:260px;border-radius:8px;background:#000;margin-top:6px;object-fit:cover}
+.pd-miei div{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--bd);padding:5px 0}.pd-miei button.x{border:0;background:none;color:#c33;font-size:18px}
 .pd-sugg{max-height:240px;overflow-y:auto;border:1px solid var(--bd);border-radius:8px;margin-top:4px;background:#fff}
 .pd-sugg:empty{display:none}
 .pd-sugg button{display:block;width:100%;text-align:left;border:none;border-bottom:1px solid #f0f0f0;background:#fff;padding:10px 12px;font-size:16px;color:var(--fg)}
@@ -322,7 +327,25 @@ body.live-on{overflow:hidden}
   <div class="box" id="pdTotali"></div>
   <div id="pdPasti"></div>
   <datalist id="pdAlimenti"></datalist>
-  <p class="mut">Scegli un alimento dall'elenco e scrivi la quantità: i valori sono medi, per alimento crudo se non è scritto "cotto". Se il cibo non è nell'elenco, scrivilo a parole (per esempio "pizza margherita" o "piatto di lasagne"): resta nel diario e lo stimo io quando mi chiedi l'analisi.</p>
+  <details class="box" id="pdNuovo"><summary>Nuovo cibo, dal codice a barre o dall'etichetta</summary>
+    <div class="mut">Inquadra il codice a barre: prendo i valori da Open Food Facts e li controlli. Se il prodotto non c'è, copia i numeri dalla tabella dell'etichetta, nella colonna "per 100 g".</div>
+    <button class="btn" type="button" id="pdScan">Inquadra il codice a barre</button><button class="btn" type="button" id="pdScanStop" hidden>Chiudi la fotocamera</button>
+    <video id="pdVideo" playsinline muted hidden></video>
+    <div class="pd-add"><input id="pdCodice" type="text" inputmode="numeric" placeholder="o scrivi le cifre del codice" style="flex:1 1 150px"><button type="button" id="pdCerca" aria-label="cerca">→</button></div>
+    <div class="mut" id="pdNuovoStato"></div>
+    <div class="campi">
+      <label class="tutta">Nome<input id="nNome" autocomplete="off"></label>
+      <label>kcal per 100 g<input id="nKcal" inputmode="decimal"></label>
+      <label>Proteine per 100 g<input id="nP" inputmode="decimal"></label>
+      <label>Carboidrati per 100 g<input id="nC" inputmode="decimal"></label>
+      <label>Grassi per 100 g<input id="nG" inputmode="decimal"></label>
+      <label>Porzione (es. fetta, confezione)<input id="nU" autocomplete="off"></label>
+      <label>Grammi della porzione<input id="nGr" inputmode="decimal"></label>
+    </div>
+    <button class="btn" type="button" id="pdSalvaCibo">Salva il cibo</button>
+    <div class="pd-miei" id="pdMiei"></div>
+  </details>
+  <p class="mut">Scegli un alimento dall'elenco e scrivi la quantità: i valori sono medi, per alimento crudo se non è scritto "cotto". Se il cibo non è nell'elenco, aggiungilo con "Nuovo cibo" qui sopra, oppure scrivilo a parole (per esempio "pizza margherita" o "piatto di lasagne"): resta nel diario e lo stimo io quando mi chiedi l'analisi.</p>
 </section>
 
 </main>
@@ -572,6 +595,11 @@ const ALIM=[
 const AL={};ALIM.forEach(a=>AL[a[0].toLowerCase()]=a);
 // voci scritte a parole nel diario, collegate a un alimento dell'elenco: valgono 1 porzione (unità dell'alimento)
 const ALIAS={'schiacciatine velarte':'Schiacciatine Velarte ai semi di girasole','velarte':'Schiacciatine Velarte ai semi di girasole','hamburger con formaggio':'Hamburger con formaggio (senza pane)','erbette':'Erbette (bieta cotta)','olive ascolane':'Olive all\'ascolana','biscotti avena':'Biscotti all\'avena (tipo Gran Cereale)','crema di nocciola senza lattosio':'Crema di nocciole senza lattosio','briosche vegana':'Brioche vegana confezionata','brioche vegana':'Brioche vegana confezionata','carciofi':'Carciofi bolliti','carciofo':'Carciofi bolliti'};Object.keys(ALIAS).forEach(k=>{if(AL[ALIAS[k].toLowerCase()])AL[k]=AL[ALIAS[k].toLowerCase()]});
+// cibi aggiunti dalla persona (scheda Pasti, Nuovo cibo): D.alimMiei, stesso formato di ALIM più il codice a barre in fondo
+const BASE_AL=new Set(Object.keys(AL));
+function caricaMiei(){Object.keys(AL).forEach(k=>{if(!BASE_AL.has(k))delete AL[k]});(D.alimMiei||[]).forEach(a=>{if(!BASE_AL.has(a[0].toLowerCase()))AL[a[0].toLowerCase()]=a});Object.keys(ALIAS).forEach(k=>{if(AL[ALIAS[k].toLowerCase()])AL[k]=AL[ALIAS[k].toLowerCase()]})}
+caricaMiei();
+const tuttiAlim=()=>ALIM.concat((D.alimMiei||[]).filter(a=>!BASE_AL.has(a[0].toLowerCase())));
 const PASTI=[['colazione','Colazione'],['spuntino','Spuntino'],['pranzo','Pranzo'],['dopo','Dopo l\'allenamento'],['cena','Cena'],['altro','Altro']];
 const OB={kcal:[2650,2900],p:[105,140],g:[55,85]};
 const isoD=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -651,12 +679,12 @@ function aggiungiVoce(k){
 }
 function togliVoce(k,i){const x=giorno(PD);x[k].splice(i,1);if(!x[k].length)delete x[k];salva();disegnaPasti()}
 function comeIeri(k){const y=D.cibo[giornoPrima(1)]||{};giorno(PD)[k]=JSON.parse(JSON.stringify(y[k]||[]));salva();disegnaPasti()}
-$('#pdAlimenti').innerHTML=ALIM.map(a=>`<option value="${esc(a[0])}">`).join('');
+$('#pdAlimenti').innerHTML=tuttiAlim().map(a=>`<option value="${esc(a[0])}">`).join('');
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ');
 function suggerisci(box){
   const q=norm(box.querySelector('.al').value).trim(),el=box.nextElementSibling;
   if(!q){el.innerHTML='';return}
-  const pz=q.split(/\s+/),m=ALIM.filter(a=>{const n=norm(a[0]);return pz.every(w=>n.includes(w))});
+  const pz=q.split(/\s+/),m=tuttiAlim().filter(a=>{const n=norm(a[0]);return pz.every(w=>n.includes(w))});
   m.sort((a,b)=>(norm(b[0]).startsWith(q)-norm(a[0]).startsWith(q))||a[0].localeCompare(b[0],'it'));
   el.innerHTML=m.map(a=>`<button type="button" data-n="${esc(a[0])}">${esc(a[0])} <small>${a[1]} kcal/100 g</small></button>`).join('')+(m.length?'':'<button type="button" disabled><small>Non è nell\'elenco: premi + e lo salvo a parole</small></button>');
 }
@@ -664,6 +692,60 @@ $('#pdPasti').addEventListener('input',e=>{if(e.target.classList.contains('al'))
 $('#pdPasti').addEventListener('click',e=>{const t=e.target.closest('.pd-sugg button[data-n]');if(!t)return;const b=t.parentElement.previousElementSibling;b.querySelector('.al').value=t.dataset.n;aggiornaUnita(b);t.parentElement.innerHTML='';b.querySelector('.q').focus()});
 $('#pdPasti').addEventListener('change',e=>{const b=e.target.closest('.pd-add');if(!b)return;if(e.target.classList.contains('al'))aggiornaUnita(b);if(e.target.classList.contains('u'))b.querySelector('.q').placeholder=e.target.value?'n.':'g'});
 $('#pdPasti').addEventListener('keydown',e=>{if(e.key==='Enter'){const b=e.target.closest('.pd-add');if(b)aggiungiVoce(b.dataset.p)}});
+// Nuovo cibo: codice a barre (ZXing, caricata solo quando serve) e Open Food Facts
+const numIt=s=>{const v=parseFloat(String(s).replace(',','.'));return isFinite(v)?v:NaN};
+const tond1=v=>Math.round(v*10)/10;
+function statoNuovo(s){$('#pdNuovoStato').innerHTML=s||''}
+function riempiNuovo(a){[['nNome',0],['nKcal',1],['nP',2],['nC',3],['nG',4],['nU',6],['nGr',7]].forEach(([id,i])=>$('#'+id).value=a[i]!=null&&a[i]!==''?String(a[i]).replace('.',','):'');$('#pdNuovo').dataset.codice=a[8]||''}
+function disegnaMiei(){const m=D.alimMiei||[];$('#pdMiei').innerHTML=m.length?'<b>I tuoi cibi</b>'+m.map((a,i)=>`<div><span onclick="modificaMio(${i})">${esc(a[0])} <small>${String(a[1]).replace('.',',')} kcal · ${String(a[2]).replace('.',',')} g prot. per 100 g${a[6]?' · 1 '+esc(a[6])+' = '+String(a[7]).replace('.',',')+' g':''}</small></span><button class="x" onclick="togliMio(${i})" aria-label="togli">×</button></div>`).join('')+'<div class="mut">Tocca un cibo per correggerlo.</div>':''}
+function modificaMio(i){riempiNuovo(D.alimMiei[i]);statoNuovo('Correggi i valori e premi "Salva il cibo".');$('#nNome').focus()}
+function togliMio(i){const a=D.alimMiei[i];if(!confirm('Tolgo "'+a[0]+'" dai tuoi cibi? Nel diario le sue voci restano, ma senza valori.'))return;D.alimMiei.splice(i,1);salva();caricaMiei();disegnaMiei();disegnaPasti()}
+$('#pdSalvaCibo').onclick=()=>{
+  const nome=$('#nNome').value.trim().replace(/\s+/g,' '),v=['nKcal','nP','nC','nG'].map(id=>numIt($('#'+id).value)),u=$('#nU').value.trim(),gr=numIt($('#nGr').value);
+  if(!nome){statoNuovo('Manca il nome.');return}
+  if(v.some(x=>!(x>=0))||v[0]>950){statoNuovo('Controlla i quattro valori per 100 g: servono numeri, kcal fino a 900.');return}
+  if(v[1]+v[2]+v[3]>101){statoNuovo('Proteine, carboidrati e grassi superano 100 g su 100 g: controlla di aver copiato la colonna "per 100 g".');return}
+  if(u&&!(gr>0)){statoNuovo('Scrivi quanti grammi pesa una '+esc(u)+'.');return}
+  if(BASE_AL.has(nome.toLowerCase())){statoNuovo('"'+esc(nome)+'" è già nell\'elenco dell\'app: scegli un nome diverso, per esempio con la marca.');return}
+  const a=[nome,tond1(v[0]),tond1(v[1]),tond1(v[2]),tond1(v[3]),'',u,u?tond1(gr):0,$('#pdNuovo').dataset.codice||''];
+  D.alimMiei=D.alimMiei||[];const i=D.alimMiei.findIndex(x=>x[0].toLowerCase()===nome.toLowerCase());if(i>=0)D.alimMiei[i]=a;else D.alimMiei.push(a);
+  salva();caricaMiei();riempiNuovo([]);disegnaMiei();disegnaPasti();statoNuovo('Salvato: "'+esc(nome)+'" ora è nell\'elenco, nei pasti lo trovi scrivendo il nome.');
+};
+async function cercaCodice(cod){
+  cod=String(cod).replace(/\D/g,'');if(cod.length<8){statoNuovo('Il codice ha almeno 8 cifre.');return}
+  const mio=(D.alimMiei||[]).find(a=>a[8]===cod);if(mio){riempiNuovo(mio);statoNuovo('Questo prodotto è già fra i tuoi cibi: puoi correggerlo.');return}
+  statoNuovo('Cerco il codice '+cod+' su Open Food Facts...');
+  try{
+    const r=await fetch('https://world.openfoodfacts.org/api/v2/product/'+cod+'.json?fields=product_name,product_name_it,brands,nutriments,serving_quantity,product_quantity');
+    const j=await r.json();
+    if(!j||j.status!==1||!j.product){riempiNuovo(['','','','','','','','',cod]);statoNuovo('Il prodotto non è su Open Food Facts. Copia i valori dall\'etichetta, colonna "per 100 g".');$('#nNome').focus();return}
+    const p=j.product,n=p.nutriments||{},marca=(p.brands||'').split(',')[0].trim(),nome0=(p.product_name_it||p.product_name||'').trim();
+    const kcal=n['energy-kcal_100g']!=null?n['energy-kcal_100g']:(n.energy_100g!=null?n.energy_100g/4.184:'');
+    const sq=parseFloat(p.serving_quantity),pq=parseFloat(p.product_quantity);
+    const [u,gr]=sq>0?['porzione',sq]:(pq>0&&pq<=250?['confezione',pq]:['','']);
+    const f=x=>x==null||x===''?'':tond1(+x);
+    riempiNuovo([(nome0+(marca&&!nome0.toLowerCase().includes(marca.toLowerCase())?' '+marca:'')).trim(),f(kcal),f(n.proteins_100g),f(n.carbohydrates_100g),f(n.fat_100g),'',u,gr?tond1(gr):'',cod]);
+    const manca=[['kcal',kcal],['proteine',n.proteins_100g],['carboidrati',n.carbohydrates_100g],['grassi',n.fat_100g]].filter(x=>x[1]==null||x[1]==='').map(x=>x[0]);
+    statoNuovo('Trovato. Controlla i valori con l\'etichetta'+(manca.length?', e completa: '+manca.join(', '):'')+'. Poi premi "Salva il cibo".');
+  }catch(e){statoNuovo('Open Food Facts non risponde: controlla la connessione, oppure copia i valori dall\'etichetta.')}
+}
+$('#pdCerca').onclick=()=>cercaCodice($('#pdCodice').value);
+$('#pdCodice').addEventListener('keydown',e=>{if(e.key==='Enter')cercaCodice(e.target.value)});
+let lettore=null;
+function caricaZXing(){return window.ZXing?Promise.resolve():new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';s.onload=ok;s.onerror=ko;document.head.appendChild(s)})}
+function fermaScan(){if(lettore){try{lettore.reset()}catch(e){}lettore=null}$('#pdVideo').hidden=true;$('#pdScanStop').hidden=true;$('#pdScan').hidden=false}
+$('#pdScanStop').onclick=()=>{fermaScan();statoNuovo('')};
+$('#pdScan').onclick=async()=>{
+  statoNuovo('Apro la fotocamera...');
+  try{await caricaZXing()}catch(e){statoNuovo('Non riesco a caricare il lettore: serve la connessione. Puoi scrivere il codice a mano.');return}
+  const h=new Map();h.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.EAN_8,ZXing.BarcodeFormat.UPC_A,ZXing.BarcodeFormat.UPC_E]);
+  lettore=new ZXing.BrowserMultiFormatReader(h);$('#pdVideo').hidden=false;$('#pdScan').hidden=true;$('#pdScanStop').hidden=false;
+  try{
+    await lettore.decodeFromConstraints({video:{facingMode:'environment'}},$('#pdVideo'),(res)=>{if(res&&lettore){const c=res.getText();fermaScan();$('#pdCodice').value=c;cercaCodice(c)}});
+    statoNuovo('Inquadra il codice a barre, ben illuminato, a 15-20 cm.');
+  }catch(e){fermaScan();statoNuovo('La fotocamera non si apre: consenti l\'accesso nelle impostazioni del browser, oppure scrivi il codice a mano.')}
+};
+disegnaMiei();
 $('#pdPrima').onclick=()=>spostaGiorno(-1);$('#pdDopo').onclick=()=>spostaGiorno(1);
 $('#pdData').onchange=e=>{if(e.target.value){PD=e.target.value;disegnaPasti()}};
 $('#pdPeso').onchange=e=>{const v=parseFloat(String(e.target.value).replace(',','.')),x=giorno(PD);if(v>30&&v<200)x.peso=Math.round(v*10)/10;else delete x.peso;salva();$('#pdMedia').innerHTML=testoPeso()};
