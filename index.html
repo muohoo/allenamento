@@ -561,6 +561,7 @@ const ALIM=[
 ['Olive all\'ascolana',254,9.7,19,15,'f','porzione',100],
 ['Biscotti all\'avena (tipo Gran Cereale)',461,8.3,60,19,'f','biscotto',11],['Crema di nocciole senza lattosio',486,5.4,34.8,42,'','cucchiaio',15],
 ['Brioche vegana confezionata',378,7.7,55,13,'f','brioche',55],
+['Carciofi bolliti',44,3.6,3.3,0.3,'','carciofo',100],['Pane a lievitazione naturale',251,8.6,52.4,0.8,'f','fetta',40],
 ['Arachidi salate',600,26,12,50,'','pacchetto',40],['Wafer',520,6,62,28,'f','pacchetto',45],
 ['Barretta al cioccolato (tipo Twix o Snickers)',490,6,62,24,'','barretta',50],['Merendina o croissant confezionato',420,7,52,20,'f','merendina',45],
 ['Barretta ai cereali',420,6,68,12,'','barretta',25],['Barretta proteica',360,33,35,12,'f','barretta',60],
@@ -569,14 +570,17 @@ const ALIM=[
 ['Caffè',2,0.1,0,0,'x','tazzina',30],['Birra',43,0.5,3.6,0,'x','bottiglia',330],['Vino',80,0.1,2.6,0,'x','bicchiere',125],['Bibita gassata zuccherata',42,0,10.6,0,'x','lattina',330]];
 const AL={};ALIM.forEach(a=>AL[a[0].toLowerCase()]=a);
 // voci scritte a parole nel diario, collegate a un alimento dell'elenco: valgono 1 porzione (unità dell'alimento)
-const ALIAS={'schiacciatine velarte':'Schiacciatine Velarte ai semi di girasole','velarte':'Schiacciatine Velarte ai semi di girasole','hamburger con formaggio':'Hamburger con formaggio (senza pane)','erbette':'Erbette (bieta cotta)','olive ascolane':'Olive all\'ascolana','biscotti avena':'Biscotti all\'avena (tipo Gran Cereale)','crema di nocciola senza lattosio':'Crema di nocciole senza lattosio','briosche vegana':'Brioche vegana confezionata','brioche vegana':'Brioche vegana confezionata'};Object.keys(ALIAS).forEach(k=>{if(AL[ALIAS[k].toLowerCase()])AL[k]=AL[ALIAS[k].toLowerCase()]});
+const ALIAS={'schiacciatine velarte':'Schiacciatine Velarte ai semi di girasole','velarte':'Schiacciatine Velarte ai semi di girasole','hamburger con formaggio':'Hamburger con formaggio (senza pane)','erbette':'Erbette (bieta cotta)','olive ascolane':'Olive all\'ascolana','biscotti avena':'Biscotti all\'avena (tipo Gran Cereale)','crema di nocciola senza lattosio':'Crema di nocciole senza lattosio','briosche vegana':'Brioche vegana confezionata','brioche vegana':'Brioche vegana confezionata','carciofi':'Carciofi bolliti','carciofo':'Carciofi bolliti'};Object.keys(ALIAS).forEach(k=>{if(AL[ALIAS[k].toLowerCase()])AL[k]=AL[ALIAS[k].toLowerCase()]});
 const PASTI=[['colazione','Colazione'],['spuntino','Spuntino'],['pranzo','Pranzo'],['dopo','Dopo l\'allenamento'],['cena','Cena'],['altro','Altro']];
 const OB={kcal:[2650,2900],p:[105,140],g:[55,85]};
 const isoD=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 let PD=isoD(new Date());
 const giorno=d=>{D.cibo=D.cibo||{};return D.cibo[d]||(D.cibo[d]={})};
 const tondo=x=>Math.round(x);
-function valori(v){const a=AL[(v.a||'').toLowerCase()];if(!a)return null;const lib=v.q==null;if(lib&&!a[7])return null;const gr=lib?a[7]:v.u?v.q*(a[7]||0):v.q,k=gr/100;return {gr,kcal:a[1]*k,p:a[2]*k,c:a[3]*k,g:a[4]*k,f:a[5]||''}}
+// una voce a parole può cominciare con un numero ("due carciofi"): vale quel numero di porzioni
+const NUMP={un:1,uno:1,una:1,due:2,tre:3,quattro:4,cinque:5,sei:6,sette:7,otto:8,nove:9,dieci:10};
+function trova(v){const t=(v.a||'').toLowerCase().trim();if(AL[t]||v.q!=null)return [AL[t],1];const m=t.match(/^(\d+|[a-z]+)\s+(.+)$/);const n=m&&(+m[1]||NUMP[m[1]]);return n&&AL[m[2]]?[AL[m[2]],n]:[null,1]}
+function valori(v){const [a,n]=trova(v);if(!a)return null;const lib=v.q==null;if(lib&&!a[7])return null;const gr=lib?a[7]*n:v.u?v.q*(a[7]||0):v.q,k=gr/100;return {gr,kcal:a[1]*k,p:a[2]*k,c:a[3]*k,g:a[4]*k,f:a[5]||''}}
 function totale(lista){const t={kcal:0,p:0,c:0,g:0};(lista||[]).forEach(v=>{const x=valori(v);if(x){t.kcal+=x.kcal;t.p+=x.p;t.c+=x.c;t.g+=x.g}});return t}
 function spostaGiorno(n){const d=new Date(PD+'T12:00');d.setDate(d.getDate()+n);PD=isoD(d);disegnaPasti()}
 function mediaPeso(fine,giorni){const out=[];for(let i=0;i<giorni;i++){const d=new Date(fine+'T12:00');d.setDate(d.getDate()-i);const x=D.cibo&&D.cibo[isoD(d)];if(x&&x.peso)out.push(x.peso)}return out.length?{m:out.reduce((a,b)=>a+b,0)/out.length,n:out.length}:null}
@@ -617,7 +621,7 @@ function consigliGiorno(x){
   if(t.g>OB.g[1])out.push(`Grassi alti (${tondo(t.g)} g, obiettivo ${OB.g[0]}-${OB.g[1]} g): pesa l'olio col cucchiaio e scegli carni e formaggi più magri.`);
   const pp=PASTI.filter(p=>totale(x[p[0]]).p>=25).length;
   if(t.p>=60&&pp<3)out.push(`Proteine concentrate in ${pp} ${pp===1?'pasto':'pasti'}: meglio 4 pasti da 25-35 g.`);
-  const f=[...new Set(tutte.filter(v=>(valori(v)||{}).f==='f').map(v=>AL[v.a.toLowerCase()][0]))],xx=[...new Set(tutte.filter(v=>(valori(v)||{}).f==='x').map(v=>AL[v.a.toLowerCase()][0]))];
+  const f=[...new Set(tutte.filter(v=>(valori(v)||{}).f==='f').map(v=>trova(v)[0][0]))],xx=[...new Set(tutte.filter(v=>(valori(v)||{}).f==='x').map(v=>trova(v)[0][0]))];
   if(f.length)out.push(`Oggi ${f.join(', ').toLowerCase()}: ${f.length>1?'spesso danno':'spesso dà'} fastidio all'intestino. Se stai bene, nessun problema.`);
   if(xx.length)out.push(`Oggi ${xx.join(', ').toLowerCase()}: la scheda Alimentazione consiglia di ${xx.length>1?'ridurli':'ridurlo'}.`);
   return '<ul class="pd-cons">'+out.map(s=>'<li>'+s+'</li>').join('')+'</ul>';
@@ -630,8 +634,8 @@ function disegnaPasti(){
   const ieri=D.cibo[giornoPrima(1)]||{};
   $('#pdPasti').innerHTML=PASTI.map(([k,n])=>{
     const l=x[k]||[],tt=totale(l);
-    const voci=l.map((v,i)=>{const z=valori(v),a=AL[(v.a||'').toLowerCase()];
-      return z?`<div class="pd-voce"><span>${esc(a[0])} <small>${v.q==null?(a[0].toLowerCase()!==v.a.toLowerCase()?esc(v.a)+' = ':'')+'1 '+a[6]+' · ':v.u?v.q+' '+a[6]+' · ':''}${tondo(z.gr)} g · ${tondo(z.kcal)} kcal · ${tondo(z.p)} g prot.</small></span><button onclick="togliVoce('${k}',${i})" aria-label="togli">×</button></div>`
+    const voci=l.map((v,i)=>{const z=valori(v),[a,nl]=trova(v);
+      return z?`<div class="pd-voce"><span>${esc(a[0])} <small>${v.q==null?(a[0].toLowerCase()!==v.a.toLowerCase()?esc(v.a)+' = ':'')+nl+' '+a[6]+' · ':v.u?v.q+' '+a[6]+' · ':''}${tondo(z.gr)} g · ${tondo(z.kcal)} kcal · ${tondo(z.p)} g prot.</small></span><button onclick="togliVoce('${k}',${i})" aria-label="togli">×</button></div>`
        :`<div class="pd-voce libera"><span>${esc(v.a)} <small>da stimare</small></span><button onclick="togliVoce('${k}',${i})" aria-label="togli">×</button></div>`}).join('');
     return `<div class="box pd-pasto"><h3>${n}<span>${l.length?tondo(tt.kcal)+' kcal · '+tondo(tt.p)+' g prot.':''}</span></h3>${voci}
       <div class="pd-add" data-p="${k}"><input class="al" placeholder="alimento" autocomplete="off" autocorrect="off" spellcheck="false"><input class="q" type="text" inputmode="decimal" placeholder="g"><select class="u"><option value="">g</option></select><button onclick="aggiungiVoce('${k}')" aria-label="aggiungi">+</button></div><div class="pd-sugg"></div>
