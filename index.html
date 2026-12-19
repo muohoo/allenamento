@@ -585,7 +585,7 @@ const ALIM=[
 ['Olive all\'ascolana',254,9.7,19,15,'f','porzione',100],
 ['Biscotti all\'avena (tipo Gran Cereale)',461,8.3,60,19,'f','biscotto',11],['Crema di nocciole senza lattosio',486,5.4,34.8,42,'','cucchiaio',15],
 ['Brioche vegana confezionata',378,7.7,55,13,'f','brioche',55],
-['Carciofi bolliti',44,3.6,3.3,0.3,'','carciofo',100],['Pane a lievitazione naturale',251,8.6,52.4,0.8,'f','fetta',40],['Pane ai cereali',272,8.6,45,5,'f','fetta',40],
+['Carciofi bolliti',44,3.6,3.3,0.3,'','carciofo',100],['Pane a lievitazione naturale',251,8.6,52.4,0.8,'f','fetta',40],['Pane ai cereali',272,8.6,45,5,'f','fetta',40],['Salsiccia cotta',324,22.2,0,26.1,'','salsiccia',80],['Torta al cioccolato',419,5.5,53,20,'f','fetta',80],
 ['Arachidi salate',600,26,12,50,'','pacchetto',40],['Wafer',520,6,62,28,'f','pacchetto',45],
 ['Barretta al cioccolato (tipo Twix o Snickers)',490,6,62,24,'','barretta',50],['Merendina o croissant confezionato',420,7,52,20,'f','merendina',45],
 ['Barretta ai cereali',420,6,68,12,'','barretta',25],['Barretta proteica',360,33,35,12,'f','barretta',60],
@@ -594,7 +594,7 @@ const ALIM=[
 ['Caffè',2,0.1,0,0,'x','tazzina',30],['Birra',43,0.5,3.6,0,'x','bottiglia',330],['Vino',80,0.1,2.6,0,'x','bicchiere',125],['Bibita gassata zuccherata',42,0,10.6,0,'x','lattina',330]];
 const AL={};ALIM.forEach(a=>AL[a[0].toLowerCase()]=a);
 // voci scritte a parole nel diario, collegate a un alimento dell'elenco: valgono 1 porzione (unità dell'alimento)
-const ALIAS={'schiacciatine velarte':'Schiacciatine Velarte ai semi di girasole','velarte':'Schiacciatine Velarte ai semi di girasole','hamburger con formaggio':'Hamburger con formaggio (senza pane)','erbette':'Erbette (bieta cotta)','olive ascolane':'Olive all\'ascolana','biscotti avena':'Biscotti all\'avena (tipo Gran Cereale)','crema di nocciola senza lattosio':'Crema di nocciole senza lattosio','briosche vegana':'Brioche vegana confezionata','brioche vegana':'Brioche vegana confezionata','carciofi':'Carciofi bolliti','carciofo':'Carciofi bolliti'};Object.keys(ALIAS).forEach(k=>{if(AL[ALIAS[k].toLowerCase()])AL[k]=AL[ALIAS[k].toLowerCase()]});
+const ALIAS={'schiacciatine velarte':'Schiacciatine Velarte ai semi di girasole','velarte':'Schiacciatine Velarte ai semi di girasole','hamburger con formaggio':'Hamburger con formaggio (senza pane)','erbette':'Erbette (bieta cotta)','olive ascolane':'Olive all\'ascolana','biscotti avena':'Biscotti all\'avena (tipo Gran Cereale)','crema di nocciola senza lattosio':'Crema di nocciole senza lattosio','briosche vegana':'Brioche vegana confezionata','brioche vegana':'Brioche vegana confezionata','carciofi':'Carciofi bolliti','carciofo':'Carciofi bolliti','salsiccia':'Salsiccia cotta','salsicce':'Salsiccia cotta','torta al cioccolato 1 fetta':'Torta al cioccolato','fetta di torta al cioccolato':'Torta al cioccolato'};Object.keys(ALIAS).forEach(k=>{if(AL[ALIAS[k].toLowerCase()])AL[k]=AL[ALIAS[k].toLowerCase()]});
 // cibi aggiunti dalla persona (scheda Pasti, Nuovo cibo): D.alimMiei, stesso formato di ALIM più il codice a barre in fondo
 const BASE_AL=new Set(Object.keys(AL));
 function caricaMiei(){Object.keys(AL).forEach(k=>{if(!BASE_AL.has(k))delete AL[k]});(D.alimMiei||[]).forEach(a=>{if(!BASE_AL.has(a[0].toLowerCase()))AL[a[0].toLowerCase()]=a});Object.keys(ALIAS).forEach(k=>{if(AL[ALIAS[k].toLowerCase()])AL[k]=AL[ALIAS[k].toLowerCase()]})}
