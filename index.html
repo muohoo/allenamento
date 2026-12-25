@@ -148,6 +148,12 @@ body.live-on{overflow:hidden}
 .lv-go.rosso{background:#c62828}
 .lv-go.chiaro{background:#fff;color:var(--acc);border:1px solid var(--acc)}
 .btn-live{display:block;width:100%;padding:14px;border:none;border-radius:12px;background:var(--acc);color:#fff;font-size:18px;font-weight:700;margin:10px 0}
+.st-viste{display:flex;gap:6px;margin:10px 0}.st-viste button{flex:1;padding:10px;border:1px solid var(--bd);border-radius:10px;background:#fff;color:var(--fg);font-size:15px}
+.st-viste button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.st-sel{width:100%;font-size:16px;padding:10px;border:1px solid var(--bd);border-radius:10px;background:#fff;color:var(--fg)}
+.st-det{margin:8px 0}.st-det summary{cursor:pointer;color:var(--acc);font-size:15px;padding:6px 0}
+.st-es{border-top:1px solid var(--bd);padding:8px 0;font-size:15px}.st-riga{padding:7px 0;font-size:15px}
+.st-su{color:var(--ok);font-size:14px}.st-giu{color:#b26a00;font-size:14px}.st-pari{color:var(--mut);font-size:14px}
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icona-180.png">
@@ -245,7 +251,7 @@ body.live-on{overflow:hidden}
 
 <section id="s-storico">
   <h2>Storico delle sedute</h2>
-  <p class="mut">Le sedute guidate che hai chiuso, dalla più recente. "Cancella" toglie la seduta e riporta il registro com'era prima.</p>
+  <p class="mut">Le sedute guidate che hai chiuso, dalla più recente: apri "Cosa ho fatto" per serie, pesi e annotazioni. "Progressi" mette in fila la stessa seduta nel tempo. "Cancella" toglie la seduta e riporta il registro com'era prima.</p>
   <div id="listaStorico"></div>
 </section>
 
@@ -835,16 +841,18 @@ function sblocca(){try{audio=audio||new (window.AudioContext||window.webkitAudio
 async function tieniAcceso(){try{if('wakeLock' in navigator&&L)wake=await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&L&&$live.classList.contains('on')){tieniAcceso();disegnaLive()}});
 function salvaLive(){D.live=L;salva()}
+// le serie della stessa seduta fatta l'ultima volta; senza storico, quelle della settimana prima
+function voltaPrima(e){const u=perData().filter(x=>x.g===L.g&&x.data<new Date(L.inizio).toISOString()).pop();return u&&serieDi(u,e)||D.log[chiave(L.w-1,L.g,e.id)]}
 function minimo(e,b){const m=String(e.p[b]).match(/×\s*(\d+)/);return m?+m[1]:10}
 function valoreIniziale(e,st){
   const r=D.log[chiave(L.w,L.g,e.id)];if(r&&r.r[st.i])return +r.r[st.i];
-  const p=D.log[chiave(L.w-1,L.g,e.id)];if(p&&p.r[st.i])return +p.r[st.i];
+  const p=voltaPrima(e);if(p&&p.r[st.i])return +p.r[st.i];
   if(st.i>0&&r&&r.r[st.i-1])return +r.r[st.i-1];
   return minimo(e,blocco(L.w));
 }
 function pesoIniziale(e){
   const r=D.log[chiave(L.w,L.g,e.id)];if(r&&r.kg)return r.kg;
-  const p=D.log[chiave(L.w-1,L.g,e.id)];return p&&p.kg?p.kg:'';
+  const p=voltaPrima(e);return p&&p.kg?p.kg:'';
 }
 function iniziaSeduta(n){
   sblocca();
@@ -852,7 +860,12 @@ function iniziaSeduta(n){
     if(!confirm('C\'è una seduta del giorno '+L.g+' a metà. La salvo nello Storico con le serie già fatte e inizio il giorno '+n+'?'))return;
     archivia();
   }
-  if(!L||L.g!==n)L={g:n,w:SETT,passi:passi(GIORNI.find(x=>x.n===n),SETT),pos:0,fase:'serie',inizio:Date.now(),fineP:0,prima:foto(n,SETT)};
+  if(!L||L.g!==n){
+    L={g:n,w:SETT,passi:passi(GIORNI.find(x=>x.n===n),SETT),pos:0,fase:'serie',inizio:Date.now(),fineP:0,prima:foto(n,SETT)};
+    // stessa seduta rifatta nella stessa settimana (in vacanza la settimana è ferma): la prima resta nella sua copia, il registro riparte vuoto
+    const u=perData().filter(x=>x.g===n&&x.w===SETT).pop();
+    if(u){u.dopo=foto(n,SETT);Object.keys(u.dopo).forEach(k=>delete D.log[k])}
+  }
   salvaLive();tieniAcceso();apriLive();
 }
 function apriLive(){document.body.classList.add('live-on');$live.classList.add('on');disegnaLive();clearInterval(ore);ore=setInterval(orologio,1000)}
@@ -915,7 +928,7 @@ function disegnaLive(){
   if(L.fase==='pausa')return disegnaPausa();
   if(L.fase==='fine')return disegnaFine();
   const st=L.passi[L.pos],e=trovaEs(st.ex),b=blocco(L.w);
-  const prec=D.log[chiave(L.w-1,L.g,e.id)],pv=prec&&prec.r[st.i]?prec.r[st.i]+(e.tipo==='sec'?' s':'')+(prec.kg?' con '+prec.kg+' kg':''):'';
+  const prec=voltaPrima(e),pv=prec&&prec.r[st.i]?prec.r[st.i]+(e.tipo==='sec'?' s':'')+(prec.kg?' con '+prec.kg+' kg':''):'';
   const sec=e.tipo==='sec',v=primoLato()??valoreIniziale(e,st),peso=haKg(e,L.w);
   let h=barra()+`<div class="lv-corpo">${imgLive(e)}
     <div class="lv-nome">${esc(e.nome)}</div>
@@ -924,7 +937,7 @@ function disegnaLive(){
     ${notaCircuito(e)}
     ${e.note?`<div class="lv-note">${esc(e.note)}</div>`:''}
     ${e.alt?`<div class="lv-note"><b>Alternativa:</b> ${esc(e.alt.nome)}. ${esc(e.alt.nota)} <a href="${e.alt.video}" target="_blank" rel="noopener">▶ video</a></div>`:''}
-    ${pv?`<div class="lv-prima">Settimana scorsa, serie ${st.i+1}: ${esc(pv)}</div>`:''}`;
+    ${pv?`<div class="lv-prima">Volta prima, serie ${st.i+1}: ${esc(pv)}</div>`:''}`;
   if(sec)h+=`${e.lati?'<div class="lv-serie" id="lvLato"></div>':''}<div class="lv-crono" id="lvCrono">0:00</div><button class="lv-go verde" id="lvCronoBtn" onclick="cronoVia()">Avvia il cronometro</button>`;
   h+=`<div class="lv-num"><button onclick="lvPiu(-1)">−</button><input id="lvVal" inputmode="numeric" value="${v}"><button onclick="lvPiu(1)">+</button></div>
     <div class="lv-unita">${e.lati?'secondi tenuti per '+e.lati+' (conta il più corto)':sec?'secondi tenuti':'ripetizioni fatte'}</div>
@@ -1047,14 +1060,67 @@ setTimeout(()=>{
   if(x)x.dopo=foto(5,1);
   salva();disegnaGiorni();disegnaStorico();
 },0);
+// ----- storico: cosa ho fatto, annotazioni e confronto con la stessa seduta di prima -----
+let vistaSt='sedute',giornoSt=0;
+const perData=()=>(D.sedute||[]).slice().sort((a,b)=>String(a.data).localeCompare(String(b.data)));
+const dataSed=x=>new Date(x.data).toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'});
+// l'ultima seduta di quel giorno e settimana legge il registro (così valgono le correzioni a mano), le altre la loro copia
+function registroDi(x){
+  const dopo=perData().some(y=>y.g===x.g&&y.w===x.w&&y.data>x.data)||(L&&L.g===x.g&&L.w===x.w);
+  return dopo&&x.dopo?x.dopo:D.log;
+}
+function serieDi(x,e){const r=registroDi(x)[chiave(x.w,x.g,e.id)];return r&&(r.r||[]).some(v=>String(v||'')!=='')?r:null}
+function precedente(x){return perData().filter(y=>y.g===x.g&&y.data<x.data).pop()}
+function misura(r){
+  const num=v=>parseFloat(String(v||'').replace(',','.')),v=r.r.map(num).filter(n=>!isNaN(n)),kg=num(r.kg)||0,tot=v.reduce((a,b)=>a+b,0),media=v.length?tot/v.length:0;
+  // punti: solo ripetizioni o secondi a corpo libero; col peso la forza stimata (formula di Epley), così più kg con meno ripetizioni non sembra un passo indietro
+  return {n:v.length,tot,kg,media,punti:kg?kg*(1+media/30):media};
+}
+function confronto(e,ora,prima){
+  const a=misura(ora),b=misura(prima),t=[],n1=x=>String(Math.round(Math.abs(x)*10)/10).replace('.',','),se=x=>x>0?'+':'−',un=e.tipo==='sec'?'s':'rip.';
+  if(!a.n||!b.n)return null;
+  if(a.kg&&b.kg&&a.kg!==b.kg)t.push(se(a.kg-b.kg)+n1(a.kg-b.kg)+' kg');
+  if(a.n===b.n){if(a.tot!==b.tot)t.push(se(a.tot-b.tot)+n1(a.tot-b.tot)+' '+un)}
+  else{t.push(a.n+' serie invece di '+b.n);if(Math.abs(a.media-b.media)>=.05)t.push(se(a.media-b.media)+n1(a.media-b.media)+' '+un+' per serie')}
+  // se il peso è scritto in una sola delle due volte contano solo ripetizioni o secondi
+  const d=!!a.kg===!!b.kg?a.punti-b.punti:a.media-b.media,cl=d>.01?'su':d<-.01?'giu':'pari';
+  return {cl,txt:(cl==='su'?'▲ ':cl==='giu'?'▼ ':'= ')+(t.join(', ')||'uguale')};
+}
+const valoriSt=(e,r)=>r.r.filter(v=>String(v||'')!=='').join(' · ')+(e.tipo==='sec'?' s':'')+(r.kg&&r.kg!=='0'?' con '+esc(r.kg)+' kg':'');
+function dettaglioSeduta(x,g){
+  const p=precedente(x),c={su:0,pari:0,giu:0};let ns=0,ne=0;
+  const righe=g.es.map(e=>{
+    const r=serieDi(x,e);if(!r)return `<div class="st-es"><b>${esc(e.nome)}</b><div class="mut">Non registrato</div></div>`;
+    ne++;ns+=misura(r).n;
+    const q=p&&serieDi(p,e),f=q&&e.tag!=='riscaldamento'?confronto(e,r,q):null,nota=consiglio(e,x.w,r);if(f)c[f.cl]++;
+    return `<div class="st-es"><b>${esc(e.nome)}</b><div>${valoriSt(e,r)}</div><div class="mut">Scheda: ${esc(e.p[blocco(x.w)])}</div>
+      ${f?`<div class="st-${f.cl}">${f.txt} <span class="mut">(${dataSed(p)}: ${valoriSt(e,q)})</span></div>`:''}${nota?`<div class="consiglio">${esc(nota)}</div>`:''}</div>`}).join('');
+  const conf=!p?'Prima volta: fa da riferimento per le prossime.':`Rispetto a ${dataSed(p)}: <span class="st-su">${c.su} meglio</span> · ${c.pari} uguali · <span class="st-giu">${c.giu} sotto</span>`;
+  return `<div style="font-size:14px">${ne} esercizi · ${ns} serie<br>${conf}</div><details class="st-det"><summary>Cosa ho fatto e annotazioni</summary>${righe}</details>`;
+}
+function disegnaProgressi(){
+  const s=perData(),gg=GIORNI.filter(g=>s.some(x=>x.g===g.n));if(!gg.length)return '<p class="mut">Ancora nessuna seduta salvata.</p>';
+  if(!gg.some(g=>g.n===giornoSt))giornoSt=s[s.length-1].g;
+  const g=gg.find(x=>x.n===giornoSt),mie=s.filter(x=>x.g===g.n);
+  let h=`<select class="st-sel" onchange="giornoSt=+this.value;disegnaStorico()">${gg.map(x=>`<option value="${x.n}"${x===g?' selected':''}>${etichetta(x)} · ${esc(x.titolo)}</option>`).join('')}</select>`;
+  if(mie.length<2)h+='<p class="mut">Hai fatto questa seduta una volta sola. Dalla seconda compare il confronto.</p>';
+  return h+g.es.filter(e=>e.tag!=='riscaldamento').map(e=>{
+    const v=mie.map(x=>({x,r:serieDi(x,e)})).filter(o=>o.r);if(!v.length)return '';
+    // le barre si confrontano solo fra misure dello stesso tipo: se il peso manca in qualche seduta contano le ripetizioni
+    const conKg=v.every(o=>misura(o.r).kg),pt=o=>{const m=misura(o.r);return conKg?m.punti:m.media},max=Math.max(...v.map(pt),1);
+    return `<div class="box"><b>${esc(e.nome)}</b>${v.map((o,i)=>{const f=i?confronto(e,o.r,v[i-1].r):null;
+      return `<div class="st-riga"><div><span class="mut">${dataSed(o.x)} · sett. ${o.x.w}</span>${f?` <span class="st-${f.cl}">${f.txt}</span>`:''}</div><div>${valoriSt(e,o.r)}</div><div class="pd-bar"><i style="width:${Math.round(100*pt(o)/max)}%"></i></div></div>`}).join('')}</div>`}).join('');
+}
 function disegnaStorico(){
   const el=$('#listaStorico');if(!el)return;
-  const s=(D.sedute||[]).slice().sort((a,b)=>String(b.data).localeCompare(String(a.data)));
+  const s=perData().reverse(),btn=(v,t)=>`<button class="${vistaSt===v?'on':''}" onclick="vistaSt='${v}';disegnaStorico()">${t}</button>`;
   let h='';
   if(L){const g=GIORNI.find(x=>x.n===L.g);h+=`<div class="box avviso"><b>Seduta in corso</b> · ${etichetta(g)} ${esc(g.titolo)} · settimana ${L.w}<br><button class="btn" onclick="apriLive()">Riprendi</button><button class="btn" onclick="abbandona();apriLive()">Chiudi o cancella</button></div>`}
+  h+=`<div class="st-viste">${btn('sedute','Sedute')}${btn('progressi','Progressi')}</div>`;
+  if(vistaSt==='progressi'){el.innerHTML=h+disegnaProgressi();return}
   if(!s.length&&!L)h+='<p class="mut">Ancora nessuna seduta salvata.</p>';
   h+=s.map(x=>{const g=GIORNI.find(y=>y.n===x.g),d=new Date(x.data);
-    return `<div class="box"><b>${d.toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'})} · ${d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}</b><br>${g?etichetta(g):'Giorno '+x.g} · ${esc(g?g.titolo:'')}${g&&g.v?' · <b>vacanza</b>':''} · settimana ${x.w} · ${mmss(x.durata)}<br><span class="lv-esito ${esitoTempo(x.durata,x.g).cl}" style="font-size:14px">${esitoTempo(x.durata,x.g).txt}</span><br><button class="btn" onclick="cancellaSeduta(${x.id||0},'${x.data}')">Cancella</button></div>`}).join('');
+    return `<div class="box"><b>${dataSed(x)} · ${d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}</b><br>${g?etichetta(g):'Giorno '+x.g} · ${esc(g?g.titolo:'')}${g&&g.v?' · <b>vacanza</b>':''} · settimana ${x.w} · ${mmss(x.durata)}<br><span class="lv-esito ${esitoTempo(x.durata,x.g).cl}" style="font-size:14px">${esitoTempo(x.durata,x.g).txt}</span>${g?dettaglioSeduta(x,g):''}<button class="btn" onclick="cancellaSeduta(${x.id||0},'${x.data}')">Cancella</button></div>`}).join('');
   el.innerHTML=h;
 }
 function cancellaSeduta(id,data){
@@ -1062,7 +1128,9 @@ function cancellaSeduta(id,data){
   const x=D.sedute[i];
   const msg=x.prima?'Cancello questa seduta? Le serie che ha segnato tornano come prima.':'Cancello questa seduta dallo storico? È di una versione vecchia: le serie restano nel registro, toglile a mano nella scheda del giorno.';
   if(!confirm(msg))return;
-  ripristina(x.prima,x.dopo);D.sedute.splice(i,1);salva();disegnaGiorni();disegnaStorico();
+  // il registro torna indietro solo se questa è l'ultima di quel giorno e settimana
+  if(!D.sedute.some(y=>y.g===x.g&&y.w===x.w&&y.data>x.data))ripristina(x.prima,x.dopo);
+  D.sedute.splice(i,1);salva();disegnaGiorni();disegnaStorico();
 }
 if(L)setTimeout(()=>{if(confirm('Hai una seduta del giorno '+L.g+' a metà.\n\nOK: la riprendo.\nAnnulla: la salvo nello Storico con le serie già fatte.'))apriLive();else{archivia();disegnaGiorni();disegnaStorico()}},300);
 
