@@ -870,18 +870,31 @@ function barra(){
 }
 function orologio(){const t=$('#lvOra');if(t&&L){const o=testoOra();t.textContent=o.txt;t.className=o.cl}}
 function imgLive(e){return e.img&&IMG[e.img]?`<div class="lv-img"><img src="${IMG[e.img][0]}" alt=""><img class="b" src="${IMG[e.img][1]}" alt=""></div>`:''}
+// "Serie 1 di 3", oppure nel circuito "Giro 1 di 3 · esercizio 2 di 6": lì ogni giro fa una serie di ciascun esercizio
+function dove(st,e){
+  const n=nSerie(e,L.w);
+  if(e.tag!=='circuito')return `Serie ${st.i+1} di ${n}${e.tag==='superserie'?' · superserie':''}`;
+  const c=GIORNI.find(x=>x.n===L.g).es.filter(x=>x.tag==='circuito');
+  return `Giro ${st.i+1} di ${n} · esercizio ${c.findIndex(x=>x.id===e.id)+1} di ${c.length}`;
+}
+function notaCircuito(e){
+  if(e.tag!=='circuito')return '';
+  const f=L.passi[L.pos+1],st=L.passi[L.pos];
+  return `<div class="lv-note"><b>Circuito:</b> fai una serie sola, poi ${!f?'hai finito':f.i>st.i?'riposi e cominci il giro '+(f.i+1):'passi a '+esc(trovaEs(f.ex).nome)}.</div>`;
+}
 function disegnaLive(){
   if(!L)return;
   clearInterval(tick);tick=null;
   if(L.fase==='pausa')return disegnaPausa();
   if(L.fase==='fine')return disegnaFine();
-  const st=L.passi[L.pos],e=trovaEs(st.ex),b=blocco(L.w),n=nSerie(e,L.w);
+  const st=L.passi[L.pos],e=trovaEs(st.ex),b=blocco(L.w);
   const prec=D.log[chiave(L.w-1,L.g,e.id)],pv=prec&&prec.r[st.i]?prec.r[st.i]+(e.tipo==='sec'?' s':'')+(prec.kg?' con '+prec.kg+' kg':''):'';
   const sec=e.tipo==='sec',v=primoLato()??valoreIniziale(e,st),peso=haKg(e,L.w);
   let h=barra()+`<div class="lv-corpo">${imgLive(e)}
     <div class="lv-nome">${esc(e.nome)}</div>
-    <div class="lv-serie">Serie ${st.i+1} di ${n}${e.tag==='superserie'?' · superserie':e.tag==='circuito'?' · circuito, giro '+(st.i+1):''}</div>
+    <div class="lv-serie">${dove(st,e)}</div>
     <div class="lv-presc">${esc(e.p[b])}</div>
+    ${notaCircuito(e)}
     ${e.note?`<div class="lv-note">${esc(e.note)}</div>`:''}
     ${e.alt?`<div class="lv-note"><b>Alternativa:</b> ${esc(e.alt.nome)}. ${esc(e.alt.nota)} <a href="${e.alt.video}" target="_blank" rel="noopener">▶ video</a></div>`:''}
     ${pv?`<div class="lv-prima">Settimana scorsa, serie ${st.i+1}: ${esc(pv)}</div>`:''}`;
@@ -951,13 +964,13 @@ function consiglioFatto(){
   return c?`<div class="consiglio"><b>${esc(e.nome)}</b><br>${esc(c)}</div>`:'';
 }
 function disegnaPausa(){
-  const st=L.passi[L.pos],e=trovaEs(st.ex),n=nSerie(e,L.w);
+  const st=L.passi[L.pos],e=trovaEs(st.ex);
   $live.innerHTML=barra()+`<div class="lv-corpo lv-pausa"><div class="lv-serie">Pausa</div>
     <div class="tempo" id="lvTempo">${mmss((L.fineP-Date.now())/1000)}</div>
     <div class="riga"><button onclick="lvPausa(-15)">−15 s</button><button onclick="lvPausa(15)">+15 s</button></div>
     <button class="lv-go" onclick="fineP()">Riparti ora</button>
     ${consiglioFatto()}
-    <div class="lv-prox"><div class="lv-serie">Prossima: serie ${st.i+1} di ${n}</div><div class="lv-nome">${esc(e.nome)}</div>${imgLive(e)}</div></div>`;
+    <div class="lv-prox"><div class="lv-serie">Prossima: ${dove(st,e).replace(/^./,c=>c.toLowerCase())}</div><div class="lv-nome">${esc(e.nome)}</div>${imgLive(e)}</div></div>`;
   $live.scrollTop=0;
   tick=setInterval(()=>{
     orologio();
