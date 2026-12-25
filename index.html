@@ -1033,12 +1033,19 @@ function archivia(){
 function chiudiSeduta(){
   L.fineT=L.fineT||Date.now();archivia();chiudiLive();disegnaStorico();
 }
-// 25/12/2026: una seduta conclusa e persa dalla sincronizzazione torna nello Storico, una volta sola. Durata stimata.
+// 25/12/2026: una seduta conclusa e persa dalla sincronizzazione torna nello Storico, una volta sola (durata stimata),
+// con le serie perse dettate a mano: si riempiono solo le caselle vuote
 setTimeout(()=>{
-  if(D.recupero||!D.log.w1g5pull_apart5)return;
-  D.recupero=1;D.sedute=D.sedute||[];
-  if(!D.sedute.some(x=>x.g===5&&x.w===1)){const t=Date.UTC(2026,11,22,18,10);D.sedute.push({id:t,g:5,w:1,data:new Date(t).toISOString(),durata:3000,prima:null,dopo:foto(5,1)})}
-  salva();disegnaStorico();
+  if(D.recupero>=2||!D.log.w1g5pull_apart5)return;
+  const primo=!D.recupero;D.recupero=2;D.sedute=D.sedute||[];
+  Object.entries({concentrazione:['','','12'],kickback:['','','10'],plank:['40','40','35'],plank_laterale:['25','25']}).forEach(([id,v])=>{
+    const r=D.log['w1g5'+id]=D.log['w1g5'+id]||{r:[]};
+    v.forEach((x,i)=>{if(x&&!r.r[i])r.r[i]=x});
+  });
+  let x=D.sedute.find(x=>x.g===5&&x.w===1);
+  if(!x&&primo){const t=Date.UTC(2026,11,22,18,10);x={id:t,g:5,w:1,data:new Date(t).toISOString(),durata:3000,prima:null};D.sedute.push(x)}
+  if(x)x.dopo=foto(5,1);
+  salva();disegnaGiorni();disegnaStorico();
 },0);
 function disegnaStorico(){
   const el=$('#listaStorico');if(!el)return;
