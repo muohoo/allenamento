@@ -524,23 +524,47 @@ async function api(metodo,corpo){
 }
 let syncT=0,syncInCorso=false;
 function syncPresto(){if(!S.token)return;clearTimeout(syncT);syncT=setTimeout(()=>sincronizza(false),3000)}
+// dati nuovi su GitHub e modifiche locali non inviate: ai dati di GitHub si aggiunge ciò che è cambiato qui dall'ultimo invio (base)
+function unisci(base,loc,rem){
+  const u=(a,b)=>JSON.stringify(a)===JSON.stringify(b),ogg=x=>x&&typeof x==='object'&&!Array.isArray(x),out=Object.assign({},rem);
+  new Set(Object.keys(base).concat(Object.keys(loc))).forEach(k=>{
+    if(u(base[k],loc[k]))return;
+    if(k==='sedute'){
+      const ch=x=>(x.id||0)+x.data,b=(base.sedute||[]).map(ch),l=(loc.sedute||[]).map(ch),r=rem.sedute||[],gia=r.map(ch);
+      out.sedute=r.filter(x=>!b.includes(ch(x))||l.includes(ch(x))).concat((loc.sedute||[]).filter(x=>!b.includes(ch(x))&&!gia.includes(ch(x))));
+    }else if(['log','cibo','test'].includes(k)&&ogg(loc[k])){
+      const a=base[k]||{},l=loc[k],o=Object.assign({},rem[k]);
+      new Set(Object.keys(a).concat(Object.keys(l))).forEach(q=>{if(!u(a[q],l[q])){if(q in l)o[q]=l[q];else delete o[q]}});
+      out[k]=o;
+    }else if(k in loc)out[k]=loc[k];else delete out[k];
+  });
+  return out;
+}
 async function sincronizza(prima){
-  if(!S.token||syncInCorso)return;syncInCorso=true;
+  if(!S.token)return;
+  if(syncInCorso){syncPresto();return}
+  syncInCorso=true;
   try{
     const f=await api('GET');let remoto=null;
     if(f){remoto=JSON.parse(deb64(f.content));S.sha=f.sha}else S.sha=undefined;
     const loc=daSync();
     if(remoto&&!S.agg&&!confirm('Su GitHub ci sono già dei dati, salvati il '+ora(remoto.agg)+'.\n\nOK: usa i dati di GitHub su questo dispositivo.\nAnnulla: tieni i dati di questo dispositivo e scrivili su GitHub.')){remoto.agg=0;S.ultimo=null}
+    // GitHub ha salvato il nostro ultimo invio ma la conferma non è arrivata: quei dati sono nostri, non più nuovi
+    if(remoto&&S.invio&&remoto.agg===S.invio.agg){S.agg=S.invio.agg;S.ultimo=S.invio.loc;delete S.invio;salvaS()}
     if(remoto&&remoto.agg>(S.agg||0)){
       // dati più nuovi su GitHub: li prendo, salvo la seduta in corso
       if(typeof L!=='undefined'&&L){statoSync('Dati nuovi su GitHub: li prendo a seduta chiusa.');return}
-      const live=D.live,tab=D.tab;D=remoto.dati;D.log=D.log||{};D.test=D.test||{};if(live)D.live=live;if(tab)D.tab=tab;
-      S.agg=remoto.agg;S.ultimo=daSync();salvaS();localStorage.setItem(LS,JSON.stringify(D));location.reload();return;
+      const live=D.live,tab=D.tab,base=S.agg&&S.ultimo&&S.ultimo!==loc?JSON.parse(S.ultimo):null;
+      D=remoto.dati;D.log=D.log||{};D.test=D.test||{};
+      S.agg=remoto.agg;S.ultimo=daSync();salvaS();
+      if(base)D=unisci(base,JSON.parse(loc),D);
+      if(live)D.live=live;if(tab)D.tab=tab;
+      localStorage.setItem(LS,JSON.stringify(D));location.reload();return;
     }
     if(loc!==S.ultimo||!remoto){
-      const agg=Date.now();
+      const agg=Date.now();S.invio={agg,loc};salvaS();
       const r=await api('PUT',{message:'dati '+new Date(agg).toISOString(),content:b64(JSON.stringify({agg,dati:JSON.parse(loc)})),sha:S.sha});
-      S.sha=r.content.sha;S.agg=agg;S.ultimo=loc;salvaS();
+      S.sha=r.content.sha;S.agg=agg;S.ultimo=loc;delete S.invio;salvaS();
     }
     statoSync();
   }catch(e){statoSync(e.message==='chiave'?'La chiave non funziona: controlla che abbia accesso al repository allenamento-dati in lettura e scrittura.':'Sincronizzazione non riuscita ('+e.message+'). Riprovo alla prossima modifica.')}
@@ -824,7 +848,10 @@ function pesoIniziale(e){
 }
 function iniziaSeduta(n){
   sblocca();
-  if(L&&L.g!==n&&!confirm('C\'è una seduta del giorno '+L.g+' a metà. La chiudo e inizio il giorno '+n+'?'))return;
+  if(L&&L.g!==n){
+    if(!confirm('C\'è una seduta del giorno '+L.g+' a metà. La salvo nello Storico con le serie già fatte e inizio il giorno '+n+'?'))return;
+    archivia();
+  }
   if(!L||L.g!==n)L={g:n,w:SETT,passi:passi(GIORNI.find(x=>x.n===n),SETT),pos:0,fase:'serie',inizio:Date.now(),fineP:0,prima:foto(n,SETT)};
   salvaLive();tieniAcceso();apriLive();
 }
@@ -951,7 +978,7 @@ function serieFatta(){
   const st=L.passi[L.pos],e=trovaEs(st.ex),k=chiave(L.w,L.g,e.id);
   const r=D.log[k]=D.log[k]||{r:[]};r.r[st.i]=String($('#lvVal').value||'');
   const kg=$('#lvKg');if(kg)r.kg=kg.value;
-  L.pos++;
+  L.pos++;L.ult=Date.now();
   if(L.pos>=L.passi.length){L.fase='fine';L.fineT=Date.now()}
   else if(st.rec>0){L.fase='pausa';L.fineP=Date.now()+st.rec*1000;L.suonato=false}
   else L.fase='serie';
@@ -998,10 +1025,21 @@ function disegnaFine(){
     ${g.es.map(e=>{const c=consiglio(e,L.w,D.log[chiave(L.w,L.g,e.id)]);return c?`<div class="consiglio"><b>${esc(e.nome)}</b><br>${esc(c)}</div>`:''}).join('')}
     <button class="lv-go verde" onclick="chiudiSeduta()">Chiudi e salva</button></div>`;
 }
-function chiudiSeduta(){
-  D.sedute=D.sedute||[];D.sedute.push({id:L.inizio,g:L.g,w:L.w,data:new Date(L.inizio).toISOString(),durata:Math.round(((L.fineT||Date.now())-L.inizio)/1000),prima:L.prima||null,dopo:foto(L.g,L.w)});
-  L=null;delete D.live;salva();chiudiLive();disegnaStorico();
+// mette la seduta nello Storico; una lasciata a metà dura fino all'ultima serie segnata (L.ult)
+function archivia(){
+  if(L.pos>0||L.fineT){D.sedute=D.sedute||[];D.sedute.push({id:L.inizio,g:L.g,w:L.w,data:new Date(L.inizio).toISOString(),durata:Math.round(((L.fineT||L.ult||Date.now())-L.inizio)/1000),prima:L.prima||null,dopo:foto(L.g,L.w)})}
+  L=null;delete D.live;salva();
 }
+function chiudiSeduta(){
+  L.fineT=L.fineT||Date.now();archivia();chiudiLive();disegnaStorico();
+}
+// 25/12/2026: una seduta conclusa e persa dalla sincronizzazione torna nello Storico, una volta sola. Durata stimata.
+setTimeout(()=>{
+  if(D.recupero||!D.log.w1g5pull_apart5)return;
+  D.recupero=1;D.sedute=D.sedute||[];
+  if(!D.sedute.some(x=>x.g===5&&x.w===1)){const t=Date.UTC(2026,11,22,18,10);D.sedute.push({id:t,g:5,w:1,data:new Date(t).toISOString(),durata:3000,prima:null,dopo:foto(5,1)})}
+  salva();disegnaStorico();
+},0);
 function disegnaStorico(){
   const el=$('#listaStorico');if(!el)return;
   const s=(D.sedute||[]).slice().sort((a,b)=>String(b.data).localeCompare(String(a.data)));
@@ -1019,7 +1057,7 @@ function cancellaSeduta(id,data){
   if(!confirm(msg))return;
   ripristina(x.prima,x.dopo);D.sedute.splice(i,1);salva();disegnaGiorni();disegnaStorico();
 }
-if(L)setTimeout(()=>{if(confirm('Hai una seduta del giorno '+L.g+' a metà. La riprendo?'))apriLive();else{L=null;delete D.live;salva()}},300);
+if(L)setTimeout(()=>{if(confirm('Hai una seduta del giorno '+L.g+' a metà.\n\nOK: la riprendo.\nAnnulla: la salvo nello Storico con le serie già fatte.'))apriLive();else{archivia();disegnaGiorni();disegnaStorico()}},300);
 
 disegnaGiorni();disegnaTest();
 apri(D.tab||'guida');
