@@ -528,23 +528,43 @@ async function api(metodo,corpo){
   if(!r.ok)throw new Error('http '+r.status);
   return r.json();
 }
-let syncT=0,syncInCorso=false;
+let syncT=0,syncInCorso=false,ricarica=false;
 function syncPresto(){if(!S.token)return;clearTimeout(syncT);syncT=setTimeout(()=>sincronizza(false),3000)}
 // dati nuovi su GitHub e modifiche locali non inviate: ai dati di GitHub si aggiunge ciò che è cambiato qui dall'ultimo invio (base)
+const uguali=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+// stesso esercizio (o stesso giorno) cambiato sui due dispositivi: si unisce casella per casella; sulla stessa casella vince questo dispositivo
+function fondi(a,l,r){
+  if(uguali(a,l))return r;
+  if(uguali(a,r))return l;
+  const ogg=x=>x&&typeof x==='object'&&!Array.isArray(x),sempl=x=>Array.isArray(x)&&x.every(v=>v===null||typeof v!=='object');
+  if(sempl(l)&&sempl(r)){
+    const p=(x,i)=>x&&x[i]!=null?x[i]:'';
+    return Array.from({length:Math.max(l.length,r.length)},(_,i)=>p(a,i)===p(l,i)?p(r,i):p(l,i));
+  }
+  if(!ogg(l)||!ogg(r))return l;
+  const b=ogg(a)?a:{},o=Object.assign({},r);
+  new Set(Object.keys(b).concat(Object.keys(l))).forEach(k=>{const v=fondi(b[k],l[k],r[k]);if(v===undefined)delete o[k];else o[k]=v});
+  return o;
+}
 function unisci(base,loc,rem){
-  const u=(a,b)=>JSON.stringify(a)===JSON.stringify(b),ogg=x=>x&&typeof x==='object'&&!Array.isArray(x),out=Object.assign({},rem);
+  const u=uguali,ogg=x=>x&&typeof x==='object'&&!Array.isArray(x),out=Object.assign({},rem);
   new Set(Object.keys(base).concat(Object.keys(loc))).forEach(k=>{
     if(u(base[k],loc[k]))return;
     if(k==='sedute'){
       const ch=x=>(x.id||0)+x.data,b=(base.sedute||[]).map(ch),l=(loc.sedute||[]).map(ch),r=rem.sedute||[],gia=r.map(ch);
-      out.sedute=r.filter(x=>!b.includes(ch(x))||l.includes(ch(x))).concat((loc.sedute||[]).filter(x=>!b.includes(ch(x))&&!gia.includes(ch(x))));
+      // una seduta presente qui e su GitHub: la copia di qui vale solo se è cambiata qui
+      const mia=x=>{const i=l.indexOf(ch(x));return i<0||u((base.sedute||[])[b.indexOf(ch(x))],loc.sedute[i])?x:loc.sedute[i]};
+      out.sedute=r.filter(x=>!b.includes(ch(x))||l.includes(ch(x))).map(mia).concat((loc.sedute||[]).filter(x=>!b.includes(ch(x))&&!gia.includes(ch(x))));
     }else if(['log','cibo','test'].includes(k)&&ogg(loc[k])){
-      const a=base[k]||{},l=loc[k],o=Object.assign({},rem[k]);
-      new Set(Object.keys(a).concat(Object.keys(l))).forEach(q=>{if(!u(a[q],l[q])){if(q in l)o[q]=l[q];else delete o[q]}});
-      out[k]=o;
+      out[k]=fondi(base[k]||{},loc[k],rem[k]||{});
     }else if(k in loc)out[k]=loc[k];else delete out[k];
   });
   return out;
+}
+// le sedute chiuse qui e non ancora inviate: la loro copia prende le correzioni appena arrivate nel registro
+function rinfrescaCopie(base){
+  const ch=x=>(x.id||0)+x.data,b=(base.sedute||[]).map(ch),s=D.sedute||[];
+  s.forEach(x=>{if(x.dopo&&!b.includes(ch(x))&&!s.some(y=>y.g===x.g&&y.w===x.w&&y.data>x.data)&&!(L&&L.g===x.g&&L.w===x.w))x.dopo=foto(x.g,x.w)});
 }
 async function sincronizza(prima){
   if(!S.token)return;
@@ -553,25 +573,31 @@ async function sincronizza(prima){
   try{
     const f=await api('GET');let remoto=null;
     if(f){remoto=JSON.parse(deb64(f.content));S.sha=f.sha}else S.sha=undefined;
-    const loc=daSync();
+    let loc=daSync();
     if(remoto&&!S.agg&&!confirm('Su GitHub ci sono già dei dati, salvati il '+ora(remoto.agg)+'.\n\nOK: usa i dati di GitHub su questo dispositivo.\nAnnulla: tieni i dati di questo dispositivo e scrivili su GitHub.')){remoto.agg=0;S.ultimo=null}
     // GitHub ha salvato il nostro ultimo invio ma la conferma non è arrivata: quei dati sono nostri, non più nuovi
     if(remoto&&S.invio&&remoto.agg===S.invio.agg){S.agg=S.invio.agg;S.ultimo=S.invio.loc;delete S.invio;salvaS()}
     if(remoto&&remoto.agg>(S.agg||0)){
-      // dati più nuovi su GitHub: li prendo, salvo la seduta in corso
-      if(typeof L!=='undefined'&&L){statoSync('Dati nuovi su GitHub: li prendo a seduta chiusa.');return}
-      const live=D.live,tab=D.tab,base=S.agg&&S.ultimo&&S.ultimo!==loc?JSON.parse(S.ultimo):null;
+      // dati più nuovi su GitHub: li prendo e ci aggiungo le modifiche di qui; con la seduta aperta la pagina non si ricarica
+      const inSeduta=!!L;
+      if(inSeduta&&!(S.agg&&S.ultimo)){statoSync('Dati nuovi su GitHub: li prendo a seduta chiusa.');return}
+      const live=D.live,tab=D.tab,vecchio=D,campi=inSeduta?campiLive():null,base=S.agg&&S.ultimo&&S.ultimo!==loc?JSON.parse(S.ultimo):null;
       D=remoto.dati;D.log=D.log||{};D.test=D.test||{};
       S.agg=remoto.agg;S.ultimo=daSync();salvaS();
-      if(base)D=unisci(base,JSON.parse(loc),D);
+      if(base){D=unisci(base,JSON.parse(loc),D);rinfrescaCopie(base)}
       if(live)D.live=live;if(tab)D.tab=tab;
-      localStorage.setItem(LS,JSON.stringify(D));location.reload();return;
+      if(inSeduta)D.live=L;
+      localStorage.setItem(LS,JSON.stringify(D));
+      if(!inSeduta){location.reload();return}
+      ricarica=true;aggiornaPagina(vecchio,campi);loc=daSync();
     }
     if(loc!==S.ultimo||!remoto){
       const agg=Date.now();S.invio={agg,loc};salvaS();
       const r=await api('PUT',{message:'dati '+new Date(agg).toISOString(),content:b64(JSON.stringify({agg,dati:JSON.parse(loc)})),sha:S.sha});
       S.sha=r.content.sha;S.agg=agg;S.ultimo=loc;delete S.invio;salvaS();
     }
+    // dati arrivati durante la seduta: a seduta chiusa la pagina si ricarica, così settimana e schede li mostrano
+    if(ricarica&&!L){location.reload();return}
     statoSync();
   }catch(e){statoSync(e.message==='chiave'?'La chiave non funziona: controlla che abbia accesso al repository allenamento-dati in lettura e scrittura.':'Sincronizzazione non riuscita ('+e.message+'). Riprovo alla prossima modifica.')}
   finally{syncInCorso=false}
@@ -867,6 +893,25 @@ function iniziaSeduta(n){
     if(u){u.dopo=foto(n,SETT);Object.keys(u.dopo).forEach(k=>delete D.log[k])}
   }
   salvaLive();tieniAcceso();apriLive();
+}
+// dati arrivati da un altro dispositivo a seduta aperta: si aggiornano le caselle, senza ricaricare la pagina.
+// Una casella della seduta guidata già cambiata a mano, o col cronometro in uso, resta com'è.
+function campiLive(){
+  if(L.fase!=='serie'||!$('#lvVal'))return null;
+  const st=L.passi[L.pos],e=trovaEs(st.ex);return {v:String(valoreIniziale(e,st)),kg:String(pesoIniziale(e))};
+}
+function aggiornaPagina(vecchio,campi){
+  document.querySelectorAll('#giorni [data-k]').forEach(i=>{
+    if(i===document.activeElement)return;
+    const r=D.log[i.dataset.k]||{r:[]};i.value=(i.dataset.i==='kg'?r.kg:r.r[+i.dataset.i])||'';
+  });
+  if(!uguali(vecchio.cibo,D.cibo)||!uguali(vecchio.alimMiei,D.alimMiei)){caricaMiei();disegnaMiei();disegnaPasti()}
+  if(!$live.classList.contains('on'))return;
+  if(L.fase==='fine')return disegnaFine();
+  const n=campi&&campiLive();if(!n)return;
+  const v=$('#lvVal'),kg=$('#lvKg');
+  if(!crono&&!cronoFatto&&primoLato()===null&&v.value===campi.v)v.value=n.v;
+  if(kg&&kg.value===campi.kg)kg.value=n.kg;
 }
 function apriLive(){document.body.classList.add('live-on');$live.classList.add('on');disegnaLive();clearInterval(ore);ore=setInterval(orologio,1000)}
 function chiudiLive(){clearInterval(ore);ore=null;clearInterval(tick);tick=null;clearInterval(crono);crono=null;$live.classList.remove('on');document.body.classList.remove('live-on');
